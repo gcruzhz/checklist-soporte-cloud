@@ -181,7 +181,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.21</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.22</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -420,7 +420,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.21</div>
+    <div class="line">Versión: 2.5.22</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -5573,14 +5573,20 @@ function buildPdfCarta(c) {
     T(String(eq.concepto || '-').slice(0, 30), 427, y0 + 3, 'F1', 8);
     yt += 16;
   });
-  yt += 6;
-  // Nombre y firma del usuario (página 1).
-  need(52);
+  yt += 20;
+  // Nombre y firma del usuario (página 1). (272) La firma va MÁS
+  // ABAJO que antes: el bloque baja 14 pt y la línea queda a y0+85
+  // (antes y0+30), así el hueco limpio entre el título y la línea —
+  // el espacio para firmar a mano al imprimir — es de ~75 pt
+  // (26,5 mm) en vez de ~20 pt (7 mm). El nombre sigue 6 pt bajo
+  // la línea. Con 1-3 equipos sobra página; el bloque cabe en la
+  // página 1 hasta con 20 equipos.
+  need(98);
   y0 = yt;
   T('NOMBRE Y FIRMA DEL USUARIO', 306, y0, 'F2', 10, null, 'C');
-  LN(180, y0 + 30, 432, y0 + 30);
-  T(val(d.nombre), 306, y0 + 36, 'F1', 9, null, 'C');
-  yt += 52;
+  LN(180, y0 + 85, 432, y0 + 85);
+  T(val(d.nombre), 306, y0 + 91, 'F1', 9, null, 'C');
+  yt += 98;
   // --- Página 2: responsabilidades verbatim + firma final.
   newPage();
   need(30);

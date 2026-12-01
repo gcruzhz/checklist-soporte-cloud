@@ -5,6 +5,43 @@ del proyecto (memoria 2026-11-12 a 2026-11-17) y las series de tests
 (`tests/test20*.js`). Las versiones 2.0.1–2.0.4 no tienen registro y
 no se documentan con supuestos.
 
+## 2.5.22 — 2026-12-01
+
+- **Firma de la Carta Responsiva más abajo (página 1 del PDF).** A
+  petición de Gerardo («poner la firma más abajo para dar más espacio
+  a la firma de la responsiva»): el bloque «NOMBRE Y FIRMA DEL
+  USUARIO» baja 14 pt y la línea de firma queda a y0+85 (antes
+  y0+30). Medido en el PDF renderizado (caso 2 equipos, folio
+  00042): antes título ytop 312, línea ytop 342, hueco limpio
+  título→línea ~20 pt (7 mm) y tabla→línea 36 pt (12,7 mm);
+  después título ytop 326, línea ytop 411 (+69 pt), hueco limpio
+  título→línea 75 pt (26,5 mm, dentro del objetivo 25–35 mm) y
+  tabla→línea 105 pt (37,0 mm); el nombre sigue 6 pt bajo la línea.
+  Con 1 equipo: título 310, línea 395, mismo hueco de 75 pt. Con
+  10 y con 20 equipos el PDF sigue en 2 páginas (con 20, línea en
+  ytop 699); el tope baja de 24 a 20 equipos por página 1, caso
+  irreal en la práctica. La firma de la página 2 NO se tocó
+  (título 540, línea 570, hueco 30, render de p2 byte-idéntico al
+  de 2.5.21) y el resto del formato queda igual: folio, logo Lapi,
+  tabla Código FO-SI-10, cajas con borde (Área y Jefe Directo en
+  cajas separadas), encabezado verde #9BBB59, texto legal verbatim.
+  El Acuse no se tocó (1 página, sin folio).
+- Tests `tests/test20272.js`: **1026 aserciones, 1026 true / 0
+  false** (1013 heredadas + 13 nuevas 272A–272E: versión y bundle,
+  posición de la firma medida, formato intacto, 1/10/20 equipos,
+  acuse intacto). Nota de build: el chequeo heredado 271A fijaba
+  `versionCode 75` junto a `versionName "2.5.22"`, imposible de
+  cumplir tras el bump a 76; se corrigió el literal del test a 76
+  y la suite quedó 1026/0. Bundle de Firebase SIN cambio
+  (firebase.js no se tocó), md5
+  `c4fb1cce63c0d71ae96b1aee931ee740`; `www/index.html` md5
+  `f7de613d851f0210163b3fa95ec8f408`. Versión 2.5.22 visible en los
+  2 sitios de la app (login y Acerca de). Sin cambios de modelo de
+  datos ni reglas de Firestore.
+- APK 2.5.22: versionCode 76, 15,833,046 B, md5
+  `a04172b7b07a4b96bfc9b023a52b4451`, apksigner v2 OK, 1 firmante
+  (SHA-256 `a82a9e169534b69d910aee12496c9abe6457744b679cdf75203ac03f82fa9c42`).
+
 ## 2.5.21 — 2026-11-26
 
 - **Botón «🖨️ Imprimir» arreglado de raíz en el teléfono (Carta y
