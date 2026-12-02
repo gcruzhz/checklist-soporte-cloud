@@ -181,7 +181,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.22</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.23</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -420,7 +420,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.22</div>
+    <div class="line">Versión: 2.5.23</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -5602,12 +5602,20 @@ function buildPdfCarta(c) {
     yt += h;
   });
   yt += 8;
-  need(52);
+  // (273) La firma de la página 2 baja igual que la de la página 1
+  // («Puede ser en ambas hojas»): la línea queda a y0+85 (antes
+  // y0+30), así el hueco limpio entre el título y la línea es de
+  // 75 pt (26,5 mm) en ambas hojas, con espacio para firmar a mano
+  // también el texto legal. El nombre sigue 6 pt bajo la línea. El
+  // bloque cabe en la página 2 (termina en ytop 638 de 720 útiles)
+  // con 1, 10 y 20 equipos: el texto legal no depende del número
+  // de equipos.
+  need(98);
   y0 = yt;
   T('NOMBRE Y FIRMA DEL USUARIO', 306, y0, 'F2', 10, null, 'C');
-  LN(180, y0 + 30, 432, y0 + 30);
-  T(val(d.nombre), 306, y0 + 36, 'F1', 9, null, 'C');
-  yt += 52;
+  LN(180, y0 + 85, 432, y0 + 85);
+  T(val(d.nombre), 306, y0 + 91, 'F1', 9, null, 'C');
+  yt += 98;
   return assemblePdfOps(pages, { Lapi: logoLapiImg() }, { w: 612, h: 792 });
 }
 function acusePdfBlob(a) {

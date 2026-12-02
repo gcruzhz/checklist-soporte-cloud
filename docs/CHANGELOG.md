@@ -5,6 +5,43 @@ del proyecto (memoria 2026-11-12 a 2026-11-17) y las series de tests
 (`tests/test20*.js`). Las versiones 2.0.1–2.0.4 no tienen registro y
 no se documentan con supuestos.
 
+## 2.5.23 — 2026-12-01
+
+- **Firma de la Carta Responsiva también más abajo en la página 2
+  del PDF.** A petición de Gerardo («Puede ser en ambas hojas»): el
+  bloque «NOMBRE Y FIRMA DEL USUARIO» de la página 2 baja igual que
+  el de la página 1 — la línea pasa de y0+30 a y0+85 y el hueco
+  limpio título→línea pasa de ~20 pt (7 mm) a 75 pt (26,5 mm) en
+  ambas hojas, con espacio para firmar a mano también el texto
+  legal; el nombre sigue 6 pt bajo la línea en cada hoja. Medido en
+  el PDF renderizado (caso 2 equipos, folio 00042): página 1 título
+  ytop 326, línea ytop 411 (sin cambio respecto a 2.5.22); página 2
+  título ytop 540, línea ytop 625, última línea del texto legal en
+  ytop 515 (25 pt antes del título, sin solape) y el bloque termina
+  en ytop 638 de 720 útiles. El PDF sigue en 2 páginas con 1, 10 y
+  20 equipos (línea p1 en 395 / 539 / 699; línea p2 siempre en 625);
+  no hizo falta compactar el texto legal, que queda verbatim. El
+  resto del formato queda igual: folio, logo Lapi, tabla Código
+  FO-SI-10, cajas con borde (Área y Jefe Directo en cajas
+  separadas), encabezado verde #9BBB59. El Acuse no se tocó
+  (1 página, sin folio) ni el botón Imprimir.
+- Tests `tests/test20273.js`: **1041 aserciones, 1041 true / 0
+  false** (1026 heredadas + 15 nuevas 273A–273E: versión y bundle,
+  firma en ambas hojas con hueco 75 pt, sin solape con el texto
+  legal, 1/10/20 equipos, formato y acuse intactos). La serie 272B
+  heredada se actualizó a la nueva posición de la firma p2 (línea
+  625, hueco bruto 85 / limpio 75). Bundle de Firebase SIN cambio
+  (firebase.js no se tocó), md5
+  `c4fb1cce63c0d71ae96b1aee931ee740`; `www/index.html` md5
+  `72c96b7637ea31817d1468ff6ceb447e`. Versión 2.5.23 visible en los
+  2 sitios de la app (login y Acerca de); `versionCode 77` en
+  `android/app/build.gradle`. Sin cambios de modelo de datos ni
+  reglas de Firestore. APK construida tras el parche: 15,833,170 B,
+  md5 `bee049a4b0225cd7ef9e7fafb1c0facc`, apksigner v2 OK, 1
+  firmante (keystore permanente, alias checklist); escritorio
+  2.5.23 con los mismos números en el `docs/CHANGELOG.md` del
+  repo desktop.
+
 ## 2.5.22 — 2026-12-01
 
 - **Firma de la Carta Responsiva más abajo (página 1 del PDF).** A
