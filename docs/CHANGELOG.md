@@ -5,6 +5,72 @@ del proyecto (memoria 2026-11-12 a 2026-11-17) y las series de tests
 (`tests/test20*.js`). Las versiones 2.0.1–2.0.4 no tienen registro y
 no se documentan con supuestos.
 
+## 2.5.25 — 2026-12-04
+
+- **«Solucionar problemas» más listo (a petición de Gerardo:
+  «déjalo más listo»).** La IA ahora lleva la conversación: el
+  prompt trae el HISTORIAL (últimos mensajes) + el estado actual
+  (área, programa/impresora, último diagnóstico con sus hallazgos
+  reales de ESTA computadora, arreglos ya intentados) y la IA devuelve
+  una decisión estructurada (área + pregunta de aclaración). Si no hay
+  clave de IA, si la IA está ocupada o si falla, el chat sigue
+  funcionando con el matcher ampliado. La IA nunca ejecuta arreglos:
+  solo decide área/pregunta; los arreglos siguen pasando por los
+  botones + confirmación. El matcher tolera faltas de ortografía
+  (Levenshtein: «imprezora», «lentaa», «interne») y formas variadas de
+  decir lo mismo. Seis intenciones nuevas, cada una con su diagnóstico
+  (en escritorio donde sea posible) o guía manual (teléfono/Linux):
+  sin internet/Wi-Fi (adaptadores, IP, puerta de enlace, ping al router
+  y a internet, DNS; arreglos: renovar IP, limpiar DNS, reiniciar
+  adaptador), sin sonido (dispositivos de audio, servicio de audio;
+  arreglo: reiniciar el servicio), pantalla azul o reinicios (últimos
+  eventos 1001 y minidumps, con el código; sin arreglo automático:
+  pasos manuales con mdsched.exe), inicio lento (tiempo de arranque y
+  programas de inicio; arreglo: desactivar inicio), posible
+  virus/malware (antivirus, protección en tiempo real, definiciones;
+  arreglos: actualizar definiciones, activar protección, escaneo
+  rápido) y pantalla negra (tarjeta de video y monitores; sin arreglo
+  automático: atajo Windows + Ctrl + Mayús + B y pasos manuales).
+  Escalera de soluciones: el chat lleva registro de los arreglos ya
+  intentados; «sigue igual» ofrece el SIGUIENTE paso y nunca repite
+  uno fallido (tampoco uno que falló al ejecutarse); «ya quedó» cierra
+  la conversación («¡Qué bueno! ¿Algo más?»); «era la otra
+  impresora/programa» corrige la entidad y vuelve a diagnosticar;
+  «¿y ahora qué hago?» ofrece el siguiente paso. Sugerencias rápidas:
+  se mantienen las 3 y se agregan sin internet, sin sonido y pantalla
+  azul. Seguridad intacta: TODOS los arreglos (viejos y nuevos) piden
+  confirmación (modal `showConfirm`, nunca diálogos nativos); solo
+  acciones seguras y reversibles; nunca se borran archivos del usuario;
+  lo que necesita administrador usa UAC; el resumen para compartir
+  sigue igual. En escritorio, `detect.js` añade las 6 áreas a
+  `diagnosticarProblemas()` y los 7 arreglos nuevos a
+  `solucionarProblemas()` (parsers y constructores PS exportados para
+  pruebas; en Linux, internet usa systeminformation y el inicio lento
+  no se mide; sonido/pantalla azul/virus/pantalla negra solo funcionan
+  en Windows y lo dicen claro). `main.js`/`preload.js` no cambian.
+- Tests `tests/test20275.js`: **1142 aserciones, 1142 true / 0
+  false** (1080 heredadas + 62 nuevas 275A–275H: versión y gradle,
+  matcher nuevo con faltas de ortografía, IA con historial y estado
+  — clasifica, pregunta, sigue al responder y cae a aclaración si la
+  IA falla —, escalera completa, cierre y corrección de entidad,
+  diagnósticos de las 6 áreas nuevas, guías en teléfono, escritorio
+  simulado con internet, los 7 arreglos nuevos con confirmación y sin
+  repetir fallidos, y las 3 sugerencias nuevas). Escritorio:
+  `scripts/test-solucionar-2.5.25.js`: **107 OK / 0 FAIL** (60
+  heredadas + 47 nuevas: parsers nuevos, las 6 áreas con PowerShell
+  simulado, cada arreglo nuevo, UAC y Linux);
+  `scripts/test-solucionar-2.5.24.js` heredado: **60 OK / 0 FAIL**;
+  `scripts/test-detect-checks.js` heredado: **473 pasaron, 0
+  fallaron**. Bundle de Firebase SIN cambio (firebase.js no se tocó),
+  md5 `c4fb1cce63c0d71ae96b1aee931ee740`; `www/index.html` md5
+  `881d2a60c4b9fec0220876931e5f184f`. Versión 2.5.25 visible en los 2
+  sitios de la app (login y Acerca de); `versionCode 79` en
+  `android/app/build.gradle`. Sin cambios de modelo de datos ni reglas
+  de Firestore. APK 2.5.25: **pendiente de compilación por el agente
+  de build** (nada probado aún en teléfono real ni contra Windows
+  real: los diagnósticos y arreglos nuevos solo se verificaron con
+  salidas de PowerShell simuladas).
+
 ## 2.5.24 — 2026-12-04
 
 - **«Solucionar problemas» ahora es un CHAT (a petición de Gerardo).**
