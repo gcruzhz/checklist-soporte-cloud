@@ -5,6 +5,59 @@ del proyecto (memoria 2026-11-12 a 2026-11-17) y las series de tests
 (`tests/test20*.js`). Las versiones 2.0.1–2.0.4 no tienen registro y
 no se documentan con supuestos.
 
+## 2.5.24 — 2026-12-04
+
+- **«Solucionar problemas» ahora es un CHAT (a petición de Gerardo).**
+  En Inicio hay una tarjeta nueva «🛠️ Solucionar problemas» que abre
+  un chat dentro de la app: el usuario escribe el problema con sus
+  palabras («la compu está lenta», «no imprime», «no abre Word») y el
+  chat responde, pregunta lo que necesita, corre los diagnósticos y
+  ofrece los arreglos como botones dentro del chat. Al abrirlo muestra
+  las 3 sugerencias rápidas («Mi PC está lenta», «No funciona la
+  impresora», «No abre un programa»). La intención se entiende con un
+  matcher por palabras clave; si el matcher no reconoce el mensaje, el
+  chat pregunta a la IA (Gemini primero, DeepSeek de respaldo, la misma
+  `askAI` de la app con las claves de Firestore) solo para clasificarlo
+  en lenta/impresora/programa/otra, y si tampoco hay IA pide
+  aclaración. Preguntas de aclaración: «¿Qué programa no abre?» si
+  falta el nombre, «¿la impresora es de red o USB?» si falta la
+  conexión. Diagnóstico por área, en lenguaje claro: PC lenta (CPU,
+  RAM, espacio libre, programas de inicio, tamaño de temporales);
+  impresora (cola de impresión, instaladas, predeterminada, estado sin
+  conexión/error, trabajos atorados); programa (instalado, proceso
+  atorado, acceso directo roto, ubicación de instalación). Arreglos
+  seguros como botones del chat: limpiar temporales (solo %TEMP%),
+  desactivar inicio (HKCU; HKLM solo avisa con pasos manuales), vaciar
+  papelera (opcional), reiniciar cola de impresión, poner
+  predeterminada, limpiar trabajos atorados, página de prueba, cerrar
+  proceso atorado, abrir la ubicación de instalación y guía de
+  reparación con pasos manuales. Seguridad: TODOS los arreglos piden
+  confirmación (modal `showConfirm`, nunca diálogos nativos); solo
+  acciones seguras y reversibles; nunca se borran archivos del usuario;
+  lo que necesita administrador usa UAC (como el cambio de contraseña);
+  si algo no se puede hacer desde la app, el chat lo dice con los
+  pasos manuales. En el teléfono el chat guía con pasos manuales (no
+  puede revisar ni arreglar la PC); en el escritorio corre diagnóstico
+  y arreglos de verdad por `window.Desktop` (detect.js). El chat vive
+  solo en la sesión: nada se guarda ni se manda a la nube. Resumen de
+  resultados compartible por WhatsApp/correo, como los demás reportes.
+- Tests `tests/test20274.js`: **1080 aserciones, 1080 true / 0
+  false** (1041 heredadas + 39 nuevas 274A–274H: versión y gradle,
+  matcher de los 3 problemas, extracción del programa, preguntas de
+  aclaración y guía en teléfono, diagnósticos de las 3 áreas, arreglos
+  con confirmación — al decir que no, ningún cambio —, Desktop
+  simulado, sugerencias y resumen para compartir). Bundle de Firebase
+  SIN cambio (firebase.js no se tocó), md5
+  `c4fb1cce63c0d71ae96b1aee931ee740`; `www/index.html` md5
+  `d3f65135b2ddd1ee28d4522901046cc9`. Versión 2.5.24 visible en los 2
+  sitios de la app (login y Acerca de); `versionCode 78` en
+  `android/app/build.gradle`. Sin cambios de modelo de datos ni reglas
+  de Firestore. APK 2.5.24: **15,841,066 B, md5
+  `93bb952c54e45606c41496a72e0dd4bc`, versionCode 78, versionName 2.5.24**,
+  firmada con el keystore permanente (apksigner v2, 1 firmante, SHA-256
+  `a82a9e169534b69d910aee12496c9abe6457744b679cdf75203ac03f82fa9c42`).
+  Humo 274 (`scripts/smoke-274-solucionar.js`): **VEREDICTO OK**.
+
 ## 2.5.23 — 2026-12-01
 
 - **Firma de la Carta Responsiva también más abajo en la página 2
