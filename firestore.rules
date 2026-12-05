@@ -232,5 +232,65 @@ service cloud.firestore {
         && request.resource.data.siguiente == resource.data.siguiente + 1;
       allow delete: if false;
     }
+
+    // Sesiones remotas (2.5.27): señalización WebRTC solo-video. La
+    // crea quien comparte con su propio uid y estado 'esperando';
+    // leer y actualizar solo el creador y quien se une (el visor
+    // se reconoce porque pone su uid en visorUid); borrar admin o
+    // creador.
+    match /sesionesRemotas/{codigo} {
+      allow list, get: if isActive();
+      allow create: if isActive() && request.resource.data.creadorUid == request.auth.uid
+        && request.resource.data.estado == 'esperando';
+      allow update: if isActive() && (resource.data.creadorUid == request.auth.uid
+        || resource.data.visorUid == request.auth.uid
+        || request.resource.data.visorUid == request.auth.uid);
+      allow delete: if isAdmin() || (isActive() && resource.data.creadorUid == request.auth.uid);
+    }
+
+    // Conexiones AnyDesk (2.5.27): registro de cada conexión (ID,
+    // equipo, usuario, fecha, origen). Crear: usuario activo con su
+    // propio uid; leer: activos; actualizar/borrar: solo admin.
+    match /conexionesAnydesk/{id} {
+      allow read: if isActive();
+      allow create: if isActive() && request.resource.data.usuarioUid == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    // Sesiones de soporte remoto: código de 6 dígitos como id de documento.
+    match /remoteSessions/{code} {
+      function isCode() {
+        return code.matches('^[0-9]{6}$');
+      }
+      function validSession() {
+        return isCode()
+          && request.resource.data.code == code
+          && request.resource.data.status in
+             ['waiting', 'viewer-joined', 'offered', 'answered', 'connected', 'rejected', 'ended']
+          && request.resource.data.expiresAt is timestamp
+          && request.resource.data.expiresAt > request.time
+          && request.resource.data.expiresAt < request.time + duration.value(11, 'm')
+          && (request.resource.data.offer == null || request.resource.data.offer is map)
+          && (request.resource.data.answer == null || request.resource.data.answer is map);
+      }
+      // Leer: solo si no expiró (el que lee ya conoce el código).
+      allow read: if isCode() && resource.data.expiresAt > request.time;
+      // Crear: solo sesiones válidas con expiración a <= 11 minutos.
+      allow create: if validSession();
+      // Actualizar: solo cambiar status/offer/answer, sin tocar code ni expiresAt.
+      allow update: if isCode()
+        && resource.data.expiresAt > request.time
+        && request.resource.data.diff(resource.data).changedKeys().hasOnly(['status', 'offer', 'answer'])
+        && request.resource.data.status in
+           ['waiting', 'viewer-joined', 'offered', 'answered', 'connected', 'rejected', 'ended'];
+      // Borrar: cualquiera que conozca el código (al desconectar se limpia).
+      allow delete: if isCode();
+      // Candidatos ICE de cada lado.
+      match /{subcoll}/{docId} {
+        allow read, write: if isCode()
+          && subcoll in ['agentCandidates', 'viewerCandidates']
+          && get(/databases/$(database)/documents/remoteSessions/$(code)).data.expiresAt > request.time;
+      }
+    }
   }
 }

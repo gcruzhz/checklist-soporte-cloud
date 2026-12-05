@@ -32,6 +32,7 @@ import {
   query,
   where,
   addDoc,
+  arrayUnion,
   orderBy,
   limit,
   runTransaction,
@@ -705,6 +706,45 @@ async function markDetectadoUsado(id) {
   return updateDoc(doc(db, 'detectados', id), { usado: true });
 }
 
+// Sesiones remotas (277): señalización WebRTC solo-video. El
+// documento es el código de 6 dígitos; la PC que comparte lo crea
+// en 'esperando' y el visor se une con su answer. Sin TURN propio:
+// solo STUN públicos. La lista de sesiones activas se filtra en el
+// cliente (orderBy + limit, sin índice compuesto).
+async function crearSesionRemota(sesion) {
+  return setDoc(doc(db, 'sesionesRemotas', String(sesion.codigo)), sesion);
+}
+async function obtenerSesionRemota(codigo) {
+  const s = await getDoc(doc(db, 'sesionesRemotas', String(codigo)));
+  return s.exists() ? Object.assign({ codigo: s.id }, s.data()) : null;
+}
+async function actualizarSesionRemota(codigo, patch) {
+  return updateDoc(doc(db, 'sesionesRemotas', String(codigo)), patch);
+}
+async function agregarCandidatoRemoto(codigo, lado, candidato) {
+  const campo = lado === 'creador' ? 'iceCreador' : 'iceVisor';
+  return updateDoc(doc(db, 'sesionesRemotas', String(codigo)), { [campo]: arrayUnion(candidato) });
+}
+function subscribeSesionRemota(codigo, cb) {
+  return onSnapshot(doc(db, 'sesionesRemotas', String(codigo)),
+    (s) => cb(s.exists() ? Object.assign({ codigo: s.id }, s.data()) : null),
+    (err) => console.warn('[Cloud] Error en snapshot de sesión remota:', err));
+}
+function subscribeSesionesRemotas(cb) {
+  return onSnapshot(
+    query(collection(db, 'sesionesRemotas'), orderBy('creadoEn', 'desc'), limit(20)),
+    (snap) => cb(snap.docs.map((d) => Object.assign({ codigo: d.id }, d.data()))
+      .filter((s) => s.estado === 'esperando' || s.estado === 'activa')),
+    (err) => console.warn('[Cloud] Error en snapshot de sesiones remotas:', err));
+}
+
+// Conexiones AnyDesk (277): registro de cada conexión (ID, equipo,
+// usuario, fecha, origen). Solo lectura para activos; el borrado es
+// de admin (ver firestore.rules).
+async function registrarConexionAnydesk(d) {
+  return addDoc(collection(db, 'conexionesAnydesk'), Object.assign({}, d || {}, { fecha: serverTimestamp() }));
+}
+
 // Presencia: latido que dice "estoy en línea" (se escribe cada 2 minutos
 // mientras la app está abierta) y escucha en vivo de quién está conectado.
 async function heartbeat(nombre, rol) {
@@ -872,6 +912,13 @@ window.Cloud = {
   subscribeDetectados,
   deleteDetectado,
   markDetectadoUsado,
+  crearSesionRemota,
+  obtenerSesionRemota,
+  actualizarSesionRemota,
+  agregarCandidatoRemoto,
+  subscribeSesionRemota,
+  subscribeSesionesRemotas,
+  registrarConexionAnydesk,
   heartbeat,
   subscribePresence,
   clearPresence,

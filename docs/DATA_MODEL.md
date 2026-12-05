@@ -200,6 +200,60 @@ Lo escribe el detector de escritorio con `reportDetected(info)`:
 La suscripción del teléfono trae los últimos 50 por `detectadoEn`
 descendente.
 
+## `sesionesRemotas/{codigo}` — señalización de pantalla remota (2.5.27)
+
+El documento ES el código de 6 dígitos que comparte quien comparte.
+Lo crea la PC con `crearSesionRemota(sesion)` en estado `'esperando'`;
+el visor se une con `obtenerSesionRemota(codigo)` + `actualizarSesionRemota`
+(answer, estado `'activa'`, su uid/nombre). Al detener (cualquiera de
+los dos lados), `actualizarSesionRemota(codigo, { estado: 'terminada' })`.
+
+| Campo | Tipo / valor |
+|---|---|
+| `codigo` | string, 6 dígitos. ID del documento. |
+| `creadorUid` | string. UID de quien comparte. |
+| `creadorNombre` | string. Nombre visible de quien comparte. |
+| `equipo` | string. Equipo que comparte (hoy `''`; la vista no pide el nombre del equipo). |
+| `estado` | `'esperando'` \| `'activa'` \| `'terminada'`. |
+| `visorUid` | string. UID de quien se une (`''` hasta que alguien se une). |
+| `visorNombre` | string. Nombre de quien mira (se muestra en el aviso de consentimiento de la PC). |
+| `offer` | `{ type: 'offer', sdp: string }` o `null`. La pone la PC al compartir. |
+| `answer` | `{ type: 'answer', sdp: string }` o `null`. La pone el visor al unirse. |
+| `iceCreador` | array de `{ candidate, sdpMid, sdpMLineIndex }`. Candidatos ICE de la PC (vía `arrayUnion`). |
+| `iceVisor` | array de `{ candidate, sdpMid, sdpMLineIndex }`. Candidatos ICE del visor (vía `arrayUnion`). |
+| `creadoEn` | número (epoch ms). |
+| `terminadoEn` | número (epoch ms, solo al detener). |
+
+La suscripción de sesiones activas (`subscribeSesionesRemotas`) trae
+las últimas 20 por `creadoEn` descendente y filtra en el cliente a
+`'esperando'`/`'activa'` (sin índice compuesto). Solo video por WebRTC:
+NO hay canal de datos ni eventos de mouse/teclado; solo STUN públicos
+(`stun:stun.l.google.com:19302`, `stun:stun1.l.google.com:19302`), sin
+TURN propio: en redes que bloquean la conexión directa, la app avisa
+que no se pudo conectar.
+
+Reglas: crear solo quien comparte con su propio uid y estado
+`'esperando'`; leer/actualizar solo creador y quien se une (el visor
+se reconoce porque pone su uid en `visorUid`); borrar admin o creador.
+
+## `conexionesAnydesk/{id}` — registro de conexiones AnyDesk (2.5.27)
+
+Lo escribe `registrarConexionAnydesk(d)` cada vez que alguien pulsa
+«Conectar por AnyDesk» (escritorio o teléfono). ID autogenerado.
+
+| Campo | Tipo / valor |
+|---|---|
+| `anydeskId` | string, 9-10 dígitos. |
+| `hostname` | string. Hostname del equipo (o `''`). |
+| `equipoId` | string. ID del equipo/detección (o `''`). |
+| `usuario` | string. Nombre visible de quien conecta. |
+| `usuarioUid` | string. UID de quien conecta. |
+| `origen` | `'escritorio'` o `'telefono'`. |
+| `fecha` | `serverTimestamp()`. |
+
+Reglas: crear solo usuario activo con su propio uid; leer activos;
+actualizar/borrar solo admin.
+
 ## `presence/{uid}` — presencia
 
 | Campo | Tipo / valor |
