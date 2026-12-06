@@ -101,6 +101,8 @@
   .menu-btn small { display: block; font-weight: 400; opacity: .85; font-size: 12px; }
   .menu-btn.green { background: #73BA25; }
   .menu-btn.dark { background: #0C322C; }
+  .menu-btn.modulo-off { opacity: .45; }
+  .menu-btn.modulo-off small::after { content: ' · Deshabilitado'; font-weight: 700; }
   .menu-btn:active { transform: scale(.97); }
   .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
   .tab { flex: 1; padding: 10px 6px; border-radius: 10px; background: #e8ede6; font-size: 13px; font-weight: 700; color: #333; border: 0; }
@@ -184,7 +186,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.28</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.29</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -425,7 +427,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.28</div>
+    <div class="line">Versión: 2.5.29</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -738,6 +740,11 @@
       <div class="field"><label>Clave de la API de DeepSeek</label><input id="fAiKeyDs" type="password" placeholder="Pega aquí tu clave de DeepSeek"></div>
       <div class="share-note" id="aiKeyDsStatus">Sin clave de DeepSeek guardada.</div>
       <div class="actions"><button class="btn-green" id="btnAiGuardarDs">Guardar clave</button><button class="btn-ghost" id="btnAiQuitarDs">Quitar clave</button></div>
+    </div>
+    <div class="panel">
+      <b>🧩 Módulos</b>
+      <div class="share-note">Apaga un módulo y desaparece de Inicio para los usuarios (el administrador lo sigue viendo, atenuado y marcado «Deshabilitado»). Al volver a encenderlo aparece de nuevo en todos los teléfonos.</div>
+      <div id="modulosList"><div class="empty">Cargando…</div></div>
     </div>
     <div class="panel">
       <div class="grid2">
@@ -1765,6 +1772,7 @@ function applyRoleUI() {
   bar.hidden = !cloudUser;
   if (cloudUser) document.getElementById('sessionUser').textContent = (cloudUser.nombre || cloudUser.email) + (cloudRole ? ' · ' + (cloudRole === 'admin' ? 'Administrador' : 'Usuario') : '');
   refreshMantAccess();
+  refreshModulosAccess();
 }
 async function renderUsuarios() {
   var box = document.getElementById('userList');
@@ -1780,6 +1788,7 @@ async function renderUsuarios() {
     }
     loadAiKey().then(refreshAiStatus);
     refreshAiStatus();
+    loadModulos();
     box.innerHTML = users.map(function (u) {
       var locked = !!(locks[u.uid] && locks[u.uid].locked);
       return '<div class="card"><h2>' + esc(u.nombre || u.email) + '</h2>' +
@@ -1830,6 +1839,7 @@ async function onAuthChanged(user) {
     if (cloudPrepUnsub) { cloudPrepUnsub(); cloudPrepUnsub = null; }
     if (cloudDetectadosUnsub) { cloudDetectadosUnsub(); cloudDetectadosUnsub = null; }
     if (cloudMantUnsub) { cloudMantUnsub(); cloudMantUnsub = null; }
+    if (cloudModulosUnsub) { cloudModulosUnsub(); cloudModulosUnsub = null; }
     if (cloudUserUnsub) { cloudUserUnsub(); cloudUserUnsub = null; }
     mantenimientos = [];
     detectados = [];
@@ -1968,6 +1978,13 @@ async function onAuthChanged(user) {
         }
       });
     }
+    // (279) Módulos: suscripción en vivo a config/modulos; al
+    // cambiar, se aplica en todos los teléfonos al instante.
+    if (window.Cloud.subscribeModulos) {
+      if (cloudModulosUnsub) cloudModulosUnsub();
+      cloudModulosUnsub = window.Cloud.subscribeModulos(function (d) { modulosAplicar(d); });
+    }
+    loadModulos();
     startEquipo();
     render();
     showVista('inicio');
@@ -4830,7 +4847,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.28';
+  txt += 'Versión 2.5.29';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
@@ -5507,6 +5524,7 @@ var MANT_LS_KEY = 'checklist-soporte-mant-v1';
 var MANT_MIG_KEY = 'checklist-soporte-migrado-mant-v1';
 var mantenimientos = [];
 var cloudMantUnsub = null;
+var cloudModulosUnsub = null;  // (279) suscripción en vivo a config/modulos
 var cloudUserUnsub = null;  // (254) suscripción en vivo al documento del usuario (bloqueo de Mantenimientos)
 var mantAdminViewUid = 'todos';
 var mantFormId = null;      // id del mantenimiento que se está editando (null = nuevo)
@@ -8475,6 +8493,93 @@ function refreshMantAccess() {
   // solo Inicio y Equipo): el bloqueo se refleja en la tarjeta de
   // Inicio, que es la única entrada a la sección.
 }
+// (279) Módulos activables por el admin: las 9 secciones de Inicio
+// que el admin puede apagar en Usuarios. La config vive en
+// config/modulos (mapa id -> true/false; lo que no está en el mapa
+// se considera activo, así por defecto TODO está activo). Sin
+// conexión se usa el último estado conocido en localStorage. El
+// admin ve todos los botones (el apagado, atenuado y marcado
+// «Deshabilitado»); al usuario normal el botón le desaparece y la
+// guarda de ruta en showVista lo devuelve a Inicio si intenta entrar.
+var MODULOS = [
+  { id: 'preparar', vista: 'preparar', btn: 'btnGoPreparar', view: 'viewPreparar', nombre: 'Por preparar' },
+  { id: 'rec', vista: 'rec', btn: 'btnGoRec', view: 'viewRenta-rec', nombre: 'Recibir renta' },
+  { id: 'for', vista: 'for', btn: 'btnGoFor', view: 'viewRenta-for', nombre: 'Entrega Renta' },
+  { id: 'mant', vista: 'mant', btn: 'btnGoMant', view: 'viewMant', nombre: 'Mantenimientos Preventivos' },
+  { id: 'resp', vista: 'resp', btn: 'btnGoResp', view: 'viewResp', nombre: 'Responsiva' },
+  { id: 'acuse', vista: 'acuse', btn: 'btnGoAcuse', view: 'viewAcuse', nombre: 'Acuse Sistemas' },
+  { id: 'carta', vista: 'carta', btn: 'btnGoCarta', view: 'viewCarta', nombre: 'Carta Responsiva' },
+  { id: 'solucionar', vista: 'solucionar', btn: 'btnGoSolucionar', view: 'viewSolucionar', nombre: 'Solucionar problemas' },
+  { id: 'remoto', vista: 'remoto', btn: 'btnGoRemoto', view: 'viewRemoto', nombre: 'Ver pantalla remota' },
+];
+var VISTA_MODULO = {};
+MODULOS.forEach(function (m) { VISTA_MODULO[m.vista] = m.id; });
+var MODULOS_CACHE_KEY = 'checklist-modulos-v1';
+var modulosConfig = null; // null = aún sin leer: todo activo.
+function modulosLeerCache() {
+  try {
+    var c = localStorage.getItem(MODULOS_CACHE_KEY);
+    if (c) { modulosConfig = JSON.parse(c); return true; }
+  } catch (e) { /* caché corrupta: se ignora */ }
+  return false;
+}
+modulosLeerCache();
+function moduloActivo(id) {
+  return !(modulosConfig && modulosConfig[id] === false);
+}
+function refreshModulosAccess() {
+  var isAdmin = cloudRole === 'admin';
+  MODULOS.forEach(function (m) {
+    var b = document.getElementById(m.btn);
+    if (!b) return;
+    var activo = moduloActivo(m.id);
+    if (isAdmin) {
+      b.hidden = false;
+      b.classList.toggle('modulo-off', !activo);
+    } else {
+      b.hidden = !activo;
+      b.classList.toggle('modulo-off', false);
+    }
+  });
+}
+function renderModulosPanel() {
+  var box = document.getElementById('modulosList');
+  if (!box) return;
+  if (!CLOUD_ENABLED || cloudRole !== 'admin') { box.innerHTML = ''; return; }
+  box.innerHTML = MODULOS.map(function (m) {
+    var activo = moduloActivo(m.id);
+    return '<div class="row" style="align-items:center"><b style="flex:1">' + esc(m.nombre) + '</b>' +
+      '<span class="badge ' + (activo ? 'b-listo' : 'b-prep') + '">' + (activo ? 'Activo' : 'Deshabilitado') + '</span> ' +
+      '<button class="btn-ghost" data-modulo-toggle="' + m.id + '">' + (activo ? 'Desactivar' : 'Activar') + '</button></div>';
+  }).join('');
+}
+function modulosAplicar(d) {
+  modulosConfig = d || {};
+  try { localStorage.setItem(MODULOS_CACHE_KEY, JSON.stringify(modulosConfig)); } catch (e) { /* sin almacenamiento */ }
+  refreshModulosAccess();
+  renderModulosPanel();
+  // (279) Si el usuario estaba dentro de un módulo que acaban de
+  // apagar, se le saca a Inicio con el aviso (igual que el bloqueo
+  // de Mantenimientos en vivo).
+  if (cloudRole !== 'admin') {
+    for (var i = 0; i < MODULOS.length; i++) {
+      var vw = document.getElementById(MODULOS[i].view);
+      if (!moduloActivo(MODULOS[i].id) && vw && !vw.hidden) {
+        showToast('Este módulo fue desactivado por el administrador.');
+        showVista('inicio');
+        break;
+      }
+    }
+  }
+}
+async function loadModulos() {
+  if (!modulosConfig) modulosLeerCache();
+  refreshModulosAccess();
+  renderModulosPanel();
+  if (CLOUD_ENABLED && window.Cloud && window.Cloud.getModulos) {
+    try { var d = await window.Cloud.getModulos(); if (d) modulosAplicar(d); } catch (e) { /* sin conexión: queda el caché */ }
+  }
+}
 // Menu de secciones (251): 'inicio' es el selector que se muestra al
 // abrir la app, cada vez, sin recordar la última sección.
 // (269) La barra superior solo tiene Inicio y Equipo: las demás vistas
@@ -8483,6 +8588,13 @@ function refreshMantAccess() {
 function showVista(v) {
   if (v === 'usuarios' && cloudRole !== 'admin') v = 'inicio';
   if (v === 'mant' && mantBloqueado()) { showToast('El acceso a Mantenimientos está bloqueado por el administrador.'); v = 'inicio'; }
+  // (279) Módulo desactivado por el admin: el usuario normal vuelve
+  // a Inicio con aviso; el admin sí puede entrar (lo ve atenuado
+  // en Inicio). Las entradas directas (pase Responsiva -> Carta,
+  // sugerencia del chat a remoto) pasan por aquí, así que quedan
+  // cubiertas.
+  if (VISTA_MODULO[v] && cloudRole !== 'admin' && !moduloActivo(VISTA_MODULO[v])) { showToast('Este módulo está desactivado por el administrador.'); v = 'inicio'; }
+  if (v === 'inicio') refreshModulosAccess();
   document.getElementById('viewInicio').hidden = v !== 'inicio';
   document.getElementById('viewPreparar').hidden = v !== 'preparar';
   document.getElementById('viewRenta-rec').hidden = v !== 'rec';
@@ -8855,6 +8967,7 @@ document.getElementById('btnLogout').addEventListener('click', function () {
   if (cloudUnsub) { cloudUnsub(); cloudUnsub = null; }
   if (cloudDetectadosUnsub) { cloudDetectadosUnsub(); cloudDetectadosUnsub = null; }
   if (cloudMantUnsub) { cloudMantUnsub(); cloudMantUnsub = null; }
+  if (cloudModulosUnsub) { cloudModulosUnsub(); cloudModulosUnsub = null; }
   if (cloudUserUnsub) { cloudUserUnsub(); cloudUserUnsub = null; }
   mantenimientos = [];
   cloudUser = null; cloudRole = null; sessionPassword = null;
@@ -8884,6 +8997,21 @@ document.getElementById('btnAiQuitarDs').addEventListener('click', function () {
     if (!ok) return;
     window.Cloud.setDeepseekKey('').then(function () { aiKeyDs = ''; refreshAiStatus(); }).catch(function () { showToast('No se pudo quitar la clave. Revisa tu conexión.'); });
   });
+});
+// (279) Módulos: interruptor por módulo (solo admin; el panel solo
+// se renderiza para el admin en renderModulosPanel).
+document.getElementById('modulosList').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-modulo-toggle]');
+  if (!b) return;
+  var id = b.getAttribute('data-modulo-toggle');
+  var nuevo = !moduloActivo(id);
+  if (!window.Cloud || !window.Cloud.setModulo) { showToast('Sin conexión a la nube.'); return; }
+  window.Cloud.setModulo(id, nuevo).then(function () {
+    var patch = {};
+    patch[id] = nuevo;
+    modulosAplicar(Object.assign({}, modulosConfig || {}, patch));
+    showToast(nuevo ? 'Módulo activado: ya se ve para los usuarios.' : 'Módulo desactivado: ya no se ve para los usuarios.');
+  }).catch(function () { showToast('No se pudo cambiar el módulo. Revisa tu conexión.'); });
 });
 document.getElementById('btnUserAdd').addEventListener('click', function () {
   var nombre = document.getElementById('newUserNombre').value.trim();

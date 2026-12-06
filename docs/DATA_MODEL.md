@@ -351,6 +351,16 @@ guardado en el teléfono como pendiente de sincronizar.
 Lectura para activos; escritura solo admin; nunca se borra por reglas.
 Ver `docs/SETUP_FIREBASE.md` § 7.
 
+## `config/modulos` — módulos activos (2.5.29)
+
+| Campo | Tipo / valor |
+|---|---|
+| `<id de módulo>` | boolean. `false` = módulo desactivado. Claves: `preparar`, `rec`, `for`, `mant`, `resp`, `acuse`, `carta`, `solucionar`, `remoto`. Lo ausente es activo. |
+
+Lectura para activos; escritura solo admin; nunca se borra por reglas.
+El admin lo cambia desde el panel «Módulos» en Usuarios; la app se
+suscribe en vivo y guarda el último estado en localStorage.
+
 ## `loginAttempts/{uid}` — intentos de acceso
 
 | Campo | Tipo / valor |

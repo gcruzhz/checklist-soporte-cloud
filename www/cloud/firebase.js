@@ -324,6 +324,27 @@ async function setDeepseekKey(key) {
   await setDoc(doc(db, 'config', 'ai'), { deepseekKey: key || '' }, { merge: true });
 }
 
+// Módulos (2.5.29): el admin apaga/enciende cada sección en
+// config/modulos; todos los teléfonos leen el mismo documento. Se
+// guarda un mapa {preparar: true, rec: false, ...}; lo que no está
+// en el mapa se considera activo (por defecto todo activo).
+async function getModulos() {
+  const snap = await getDoc(doc(db, 'config', 'modulos'));
+  return snap.exists() ? (snap.data() || {}) : {};
+}
+async function setModulo(id, activo) {
+  const patch = {};
+  patch[id] = !!activo;
+  await setDoc(doc(db, 'config', 'modulos'), patch, { merge: true });
+}
+function subscribeModulos(cb) {
+  return onSnapshot(
+    doc(db, 'config', 'modulos'),
+    (snap) => cb(snap.exists() ? (snap.data() || {}) : {}),
+    (err) => console.warn('[Cloud] Error en snapshot de módulos:', err)
+  );
+}
+
 async function adminUpdateUser(uid, oldUsuario, { nombre, usuario, email }) {
   const users = await listUsers();
   const u = users.find((x) => x.uid === uid);
@@ -878,6 +899,9 @@ window.Cloud = {
   setAiKey,
   getDeepseekKey,
   setDeepseekKey,
+  getModulos,
+  setModulo,
+  subscribeModulos,
   subscribeRenta,
   upsertRenta,
   deleteRenta,

@@ -126,6 +126,14 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Módulos (2.5.29): el admin apaga/enciende cada sección en
+    // config/modulos y todos los teléfonos leen el mismo documento.
+    match /config/modulos {
+      allow read: if isActive();
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
     // Mantenimientos preventivos (2.5.0): órdenes de servicio con folio.
     // Un usuario normal solo ve los suyos (tecnicoUid propio); el admin
     // ve todos. La lectura por id es pública para que la página de firma
