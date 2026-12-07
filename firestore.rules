@@ -183,6 +183,34 @@ service cloud.firestore {
       allow delete: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
     }
 
+    // Creación de usuarios de Alfalab (2.5.30): espejo de Responsivas.
+    // El técnico crea la solicitud (estado 'pendiente', sin datos) y
+    // comparte el enlace público alfalab.html?id=<id>; el colaborador
+    // la llena sin sesión y la app la ve llegar por la suscripción.
+    // Un usuario normal solo ve las que creó (creadoPor propio); el
+    // admin ve todas. La lectura por id es pública para que la página
+    // (sin sesión) pueda mostrar el formulario: el id del documento
+    // es el secreto. Crear: usuario activo con su propio creadoPor y
+    // estado 'pendiente'. Actualizar: admin o propio, o el llenado
+    // público que solo toca 'datos', 'estado' (a 'llenada') y
+    // 'llenadoEn', con los 5 campos de datos no vacíos. Borrar: admin
+    // o propio.
+    match /usuariosAlfalab/{id} {
+      allow list: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
+      allow get: if true;
+      allow create: if isActive() && request.resource.data.creadoPor == request.auth.uid
+        && request.resource.data.estado == 'pendiente';
+      allow update: if (isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid))
+        || (request.resource.data.diff(resource.data).changedKeys().hasOnly(['datos', 'estado', 'llenadoEn'])
+          && request.resource.data.estado == 'llenada'
+          && request.resource.data.datos.nombre is string && request.resource.data.datos.nombre.size() > 0
+          && request.resource.data.datos.departamento is string && request.resource.data.datos.departamento.size() > 0
+          && request.resource.data.datos.area is string && request.resource.data.datos.area.size() > 0
+          && request.resource.data.datos.clave is string && request.resource.data.datos.clave.size() > 0
+          && request.resource.data.datos.refNombre is string && request.resource.data.datos.refNombre.size() > 0);
+      allow delete: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
+    }
+
     // Acuses de Sistemas (2.5.16): acuse de recibido de documentos,
     // sin folio y sin página pública. Un usuario normal solo ve los que
     // creó (creadoPor propio); el admin ve todos. Crear: usuario activo

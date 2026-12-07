@@ -565,6 +565,47 @@ async function archivarResponsiva(id, archivado) {
     : { archivado: false, archivadoEn: null });
 }
 
+// Creación de usuarios de Alfalab (2.5.30): espejo de Responsivas en
+// blanco (2.5.13). El técnico crea el documento (estado 'pendiente',
+// sin datos) y comparte el enlace público alfalab.html?id=<id>; el
+// colaborador lo llena sin sesión y la app lo ve llegar por la
+// suscripción. El id aleatorio del documento es el secreto del enlace.
+// uidOpcional filtra por creadoPor (lo usan los usuarios normales para
+// que las reglas permitan la lectura); sin él el admin suscribe todo.
+async function crearUsuarioAlfalab(creadoPorNombre) {
+  const u = auth.currentUser;
+  if (!u) throw new Error('no-auth');
+  const ref = doc(collection(db, 'usuariosAlfalab'));
+  await setDoc(ref, {
+    creadoPor: u.uid,
+    creadoPorNombre: creadoPorNombre || u.email || '',
+    creadoEn: Date.now(),
+    estado: 'pendiente',
+    datos: null
+  });
+  return ref.id;
+}
+
+function subscribeUsuariosAlfalab(cb, uidOpcional) {
+  const q = uidOpcional
+    ? query(collection(db, 'usuariosAlfalab'), where('creadoPor', '==', uidOpcional))
+    : collection(db, 'usuariosAlfalab');
+  return onSnapshot(
+    q,
+    (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))),
+    (err) => console.warn('[Cloud] Error en snapshot de usuariosAlfalab:', err)
+  );
+}
+
+// Archivar solicitudes de Alfalab (2.5.30): espejo de archivarResponsiva
+// (2.5.14): archivar NO borra nada; solo marca archivado + archivadoEn
+// (restaurar pone archivado=false y archivadoEn=null).
+async function archivarUsuarioAlfalab(id, archivado) {
+  return updateDoc(doc(db, 'usuariosAlfalab', id), archivado
+    ? { archivado: true, archivadoEn: Date.now() }
+    : { archivado: false, archivadoEn: null });
+}
+
 // Acuses de Sistemas (2.5.16; SIN folio desde 2.5.20): acuse de
 // recibido de documentos. El formato original no lleva folio y la app
 // ya no asigna ni consume ninguno al abrir el formulario; crearAcuse
@@ -920,6 +961,9 @@ window.Cloud = {
   crearResponsiva,
   subscribeResponsivas,
   archivarResponsiva,
+  crearUsuarioAlfalab,
+  subscribeUsuariosAlfalab,
+  archivarUsuarioAlfalab,
   crearAcuse,
   subscribeAcuses,
   upsertAcuse,
