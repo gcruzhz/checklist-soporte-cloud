@@ -186,7 +186,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.30</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.31</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -428,7 +428,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.30</div>
+    <div class="line">Versión: 2.5.31</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -625,6 +625,7 @@
       <div class="field"><label>Departamento *</label><input id="fAlf-departamento" placeholder="Departamento"></div>
       <div class="field"><label>Área *</label><input id="fAlf-area" placeholder="Área"></div>
       <b>Usuario de referencia</b>
+      <div class="share-note">(Coloca el usuario existente para copiar sus permisos)</div>
       <div class="field"><label>Clave (usuario) *</label><input id="fAlf-clave" placeholder="Clave del usuario de referencia"></div>
       <div class="field"><label>Nombre completo *</label><input id="fAlf-refnombre" placeholder="Nombre completo del usuario de referencia"></div>
       <div class="field"><label>Número de WhatsApp para enviar el formulario</label><input id="fAlf-wa" type="tel" placeholder="Ej. 5512345678 (10 dígitos)"></div>
@@ -4885,7 +4886,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.30';
+  txt += 'Versión 2.5.31';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
