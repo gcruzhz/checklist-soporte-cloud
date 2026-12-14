@@ -82,6 +82,12 @@
   .b-prep { background: #fff3cd; color: #7a5b00; }
   .b-listo { background: #d9f2c2; color: #2e6b00; }
   .b-entr { background: #e3e8ef; color: #445; }
+  .det-principal { border: 2px solid #73BA25; }
+  .det-seccion { margin: 14px 0 8px; font-size: 15px; color: #0C322C; }
+  .det-estado { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .det-estado .det-estado-label { font-size: 13px; font-weight: 700; color: #0C322C; margin-right: 2px; }
+  .det-estado .chip[aria-pressed="true"] { background: #0C322C; color: #fff; }
+  .det-estado .chip { cursor: pointer; }
   .bar { height: 9px; background: #e6ebe4; border-radius: 6px; overflow: hidden; margin: 8px 0 4px; }
   .bar i { display: block; height: 100%; background: #73BA25; }
   .pct { font-size: 13px; color: #555; }
@@ -186,7 +192,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.31</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.32</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -366,7 +372,13 @@
 
   <div class="panel" id="detBox" hidden>
     <b>&#128187; Equipos detectados</b>
-    <div class="share-note">Equipos que el detector vio en la red. Toca «Usar este equipo» para llenar el formulario de Nuevo equipo con sus datos, o «Guardar para después» para dejarlo en En preparación como borrador y completarlo luego.</div>
+    <div class="share-note">Equipos que el detector vio en la red. Toca «Usar este equipo» para llenar el formulario de Nuevo equipo con sus datos, o «Guardar para después» para dejarlo en En preparación como borrador y completarlo luego. El equipo recién detectado aparece primero y los demás se organizan en Pendientes, Guardados y Entregados; el estado de cada equipo se puede cambiar en su tarjeta y se sincroniza entre teléfonos y escritorio.</div>
+    <div class="card" id="inicioCleanBox">
+      <b>🧹 Menú Inicio de Windows 11</b>
+      <div class="share-note" id="inicioCleanNote">Solo está disponible en la app de escritorio de Windows; desde el teléfono no se puede limpiar el menú Inicio de la PC.</div>
+      <div class="actions"><button class="btn-dark" id="btnLimpiarInicio" disabled>🧹 Limpiar menú Inicio</button></div>
+      <div class="line" id="inicioCleanResult"></div>
+    </div>
     <div id="detList"></div>
   </div>
 
@@ -428,7 +440,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.31</div>
+    <div class="line">Versión: 2.5.32</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -1194,6 +1206,129 @@ function cloudDeleteDetectado(id) {
   if (!CLOUD_ENABLED || !cloudUser || !window.Cloud || !window.Cloud.deleteDetectado) return;
   window.Cloud.deleteDetectado(id).catch(function (e) { console.warn('No se pudo descartar el equipo detectado', e); });
 }
+// Estado del equipo detectado (282): pendiente | guardado | entregado.
+// Vive en el documento de Firestore (campo `estado`, con
+// estadoActualizadoEn/estadoActualizadoPor) para verse igual en
+// teléfonos y escritorio. Documentos viejos sin estado = pendiente.
+// Al redetectar, reportDetected NO reinicia un estado guardado o
+// entregado (ver www/cloud/firebase.js).
+var DET_ESTADOS = ['pendiente', 'guardado', 'entregado'];
+var DET_ESTADO_LABEL = { pendiente: 'Pendiente', guardado: 'Guardado', entregado: 'Entregado' };
+var DET_ESTADO_PLURAL = { pendiente: 'Pendientes', guardado: 'Guardados', entregado: 'Entregados' };
+function detEstado(d) {
+  var e = d && d.estado;
+  return DET_ESTADOS.indexOf(e) !== -1 ? e : 'pendiente';
+}
+// Agrupa los detectados no usados (282): el más reciente es el
+// principal («Recién detectado») y NO se duplica abajo; el resto va a
+// Pendientes / Guardados / Entregados según su estado.
+function agruparDetectados(list) {
+  var sorted = (list || []).filter(function (d) { return d && !d.usado; }).slice()
+    .sort(function (a, b) { return (b.detectadoEn || 0) - (a.detectadoEn || 0); });
+  var grupos = { pendiente: [], guardado: [], entregado: [] };
+  sorted.slice(1).forEach(function (d) { grupos[detEstado(d)].push(d); });
+  return { principal: sorted.length ? sorted[0] : null, grupos: grupos, total: sorted.length };
+}
+function cloudSetDetectadoEstado(id, estado) {
+  if (DET_ESTADOS.indexOf(estado) === -1) return Promise.resolve(false);
+  var d = detectados.find(function (x) { return String(x.id) === String(id); });
+  if (!d) return Promise.resolve(false);
+  d.estado = estado;
+  d.estadoActualizadoEn = Date.now();
+  d.estadoActualizadoPor = technicianName();
+  renderDetectados();
+  renderMantDetectados();
+  if (!CLOUD_ENABLED || !cloudUser || !window.Cloud || !window.Cloud.setDetectadoEstado) {
+    showToast('Estado cambiado en esta pantalla; se sincronizará cuando haya conexión a la nube.');
+    return Promise.resolve(false);
+  }
+  return window.Cloud.setDetectadoEstado(id, estado, technicianName()).then(function () {
+    showToast('Equipo marcado como ' + DET_ESTADO_LABEL[estado].toLowerCase() + '.');
+    return true;
+  }).catch(function (e) {
+    console.warn('No se pudo guardar el estado del equipo detectado', e);
+    showToast('No se pudo guardar el estado. Revisa la conexión e inténtalo de nuevo.');
+    return false;
+  });
+}
+// BitLocker (282): el detector de escritorio lo deja en
+// detalles.bitlocker (solo lectura). Sin dato no hay línea; si no se
+// pudo verificar se dice claro, nunca se afirma que está apagado.
+function bitlockerDe(d) {
+  if (!d) return null;
+  if (d.detalles && d.detalles.bitlocker) return d.detalles.bitlocker;
+  if (d.bitlocker) return d.bitlocker;
+  return null;
+}
+function bitlockerLine(d) {
+  var b = bitlockerDe(d);
+  if (!b) return '';
+  if (b.disponible === false || b.activado == null) {
+    return 'BitLocker: no se pudo verificar' + (b.requiereAdmin ? ' (requiere administrador)' : (b.detalle ? ' (' + b.detalle + ')' : ''));
+  }
+  var parts = [];
+  if (b.activado === false) {
+    parts.push('BitLocker: Desactivado');
+  } else {
+    parts.push('BitLocker: Activado');
+    if (b.estadoProteccion === 'activada') parts.push('Protección activada');
+    else if (b.estadoProteccion === 'desactivada') parts.push('Protección desactivada');
+    if (b.estadoVolumen === 'cifrando') parts.push('cifrando');
+    else if (b.estadoVolumen === 'descifrando') parts.push('descifrando');
+  }
+  if (b.porcentajeCifrado != null && b.porcentajeCifrado !== '') parts.push(b.porcentajeCifrado + '% cifrado');
+  if (b.volumen) parts.push(b.volumen);
+  return parts.join(' \u00b7 ');
+}
+// Limpiar menú Inicio de Windows 11 (282): solo en la app de
+// escritorio de Windows. En teléfono/Linux el botón queda
+// deshabilitado con la explicación. Siempre pide confirmación con
+// showConfirm antes de ejecutar; si se cancela, no se ejecuta nada.
+function limpiarInicioDisponible() {
+  return !!(window.Desktop && window.Desktop.platform === 'win32' && typeof window.Desktop.limpiarMenuInicio === 'function');
+}
+function refreshLimpiarInicioBtn() {
+  var btn = document.getElementById('btnLimpiarInicio');
+  var note = document.getElementById('inicioCleanNote');
+  if (!btn || !note) return;
+  var ok = limpiarInicioDisponible();
+  btn.disabled = !ok;
+  if (ok) note.textContent = 'En esta PC con Windows 11: quita las apps ancladas (Edge, Office, Store, Xbox, Vantage/Lenovo, WhatsApp, Paint, etc.) y limpia u oculta Recomendaciones. No borra programas ni archivos y deja un respaldo recuperable.';
+  else if (window.Desktop) note.textContent = 'Solo está disponible en la app de escritorio de Windows; en este sistema no aplica el menú Inicio de Windows 11.';
+  else note.textContent = 'Solo está disponible en la app de escritorio de Windows; desde el teléfono no se puede limpiar el menú Inicio de la PC.';
+}
+async function limpiarMenuInicioUI() {
+  if (!limpiarInicioDisponible()) {
+    showToast(window.Desktop ? 'Limpiar el menú Inicio solo está disponible en Windows.' : 'Limpiar el menú Inicio solo se puede hacer desde la app de escritorio de Windows.');
+    return false;
+  }
+  var ok = await showConfirm('¿Limpiar el menú Inicio de Windows 11 de esta PC? Se quitarán las apps ancladas (Edge, Office, Store, Xbox, Vantage/Lenovo, WhatsApp, Paint, etc.) y se limpiará u ocultará la sección Recomendaciones. No se borran programas ni archivos del usuario y se dejará un respaldo recuperable de lo reemplazado. Puede requerir cerrar sesión o reiniciar para verse completo.');
+  if (!ok) return false;
+  var btn = document.getElementById('btnLimpiarInicio');
+  var resEl = document.getElementById('inicioCleanResult');
+  if (btn) btn.disabled = true;
+  try {
+    var r = await window.Desktop.limpiarMenuInicio();
+    r = r || {};
+    var pasos = Array.isArray(r.pasos) ? r.pasos : [];
+    var avisos = Array.isArray(r.advertencias) ? r.advertencias : [];
+    var txt = r.ok ? 'Menú Inicio limpio.' : (r.parcial ? 'Menú Inicio limpio en parte.' : 'No se pudo limpiar el menú Inicio.');
+    if (pasos.length) txt += ' ' + pasos.join(' ');
+    if (avisos.length) txt += ' Avisos: ' + avisos.join(' ');
+    if (r.requiereCerrarSesion) txt += ' Puede requerir cerrar sesión o reiniciar para verse completo.';
+    if (r.error && !r.ok && !r.parcial) txt += ' ' + r.error;
+    if (resEl) resEl.textContent = txt;
+    showToast(r.ok ? 'Menú Inicio limpio. Puede requerir cerrar sesión para verse completo.' : (r.parcial ? 'Menú Inicio limpio en parte; revisa los avisos.' : 'No se pudo limpiar el menú Inicio.'));
+    return r;
+  } catch (e) {
+    var msg = 'No se pudo limpiar el menú Inicio.' + (e && e.message ? ' ' + e.message : '');
+    if (resEl) resEl.textContent = msg;
+    showToast(msg);
+    return false;
+  } finally {
+    refreshLimpiarInicioBtn();
+  }
+}
 // Botón Detectar bloqueado por máquina (251): se deshabilita cuando ESTA
 // máquina ya tiene una detección pendiente sin usar (un documento en
 // 'detectados' con id == machineId de esta PC y usado !== true) y muestra
@@ -1244,6 +1379,8 @@ function refreshDetectarBtn() {
   // depende del estado de detección.
   var wuBtn = document.getElementById('btnWinUpd');
   if (wuBtn) wuBtn.hidden = !window.Desktop;
+  // (282) Botón Limpiar menú Inicio: solo Windows escritorio.
+  refreshLimpiarInicioBtn();
 }
 function loadMachineId() {
   if (window.Desktop !== machineIdDesktop) { machineIdTried = false; machineId = null; machineIdDesktop = window.Desktop || null; }
@@ -1725,39 +1862,69 @@ function prepFromDetectado(d) {
     tecnicoUid: tecnicoUidFor(technicianName())
   };
 }
-// Equipos detectados (251): solo se listan los NO usados, con sus datos
-// y dos acciones: usarlo (llena Nuevo equipo) o descartarlo.
+// Tarjeta de un equipo detectado (282): datos, BitLocker, estado
+// cambiable (Pendiente/Guardado/Entregado) y las acciones de siempre
+// (Usar, AnyDesk, Guardar para después, WhatsApp, correo, Descartar).
+function detEstadoHtml(d) {
+  var actual = detEstado(d);
+  return '<div class="det-estado" role="group" aria-label="Estado del equipo detectado">' +
+    '<span class="det-estado-label">Estado:</span>' +
+    DET_ESTADOS.map(function (e) {
+      return '<button type="button" class="chip" data-det-estado="' + esc(d.id) + '" data-estado="' + e + '" aria-pressed="' + (e === actual ? 'true' : 'false') + '">' + DET_ESTADO_LABEL[e] + '</button>';
+    }).join('') + '</div>';
+}
+function detCardHtml(d, esPrincipal) {
+  var detLine = detLineFor(d);
+  var hwLine = hardwareLine(d);
+  if (d.so) hwLine = hwLine ? hwLine + ' • SO: ' + d.so : 'SO: ' + d.so;
+  var verLine = versionesLine(d.versiones);
+  var adLine = anydeskLine(d);
+  var redesDet = redesLine(d);
+  var osfLine = osFuenteLine(d);
+  var escLine = escritorioLine(d);
+  var blLine = bitlockerLine(d);
+  var estado = detEstado(d);
+  var badgeCls = estado === 'entregado' ? 'b-listo' : (estado === 'guardado' ? 'b-entr' : 'b-prep');
+  return '<div class="card' + (esPrincipal ? ' det-principal' : '') + '"><h2>' + esc(d.hostname || 'Equipo') + '</h2>' +
+    (esPrincipal ? '<span class="badge b-listo">🆕 Recién detectado</span> ' : '') +
+    '<span class="badge ' + badgeCls + '">' + DET_ESTADO_LABEL[estado] + '</span>' +
+    '<div class="sub">' + esc((d.marca || '') + ' ' + (d.modelo || '')) + ' · Serie: ' + esc(d.serie || '—') + '</div>' +
+    (hwLine ? '<div class="sub">' + esc(hwLine) + '</div>' : '') +
+    (blLine ? '<div class="sub">' + esc(blLine) + '</div>' : '') +
+    (adLine ? '<div class="sub">' + esc(adLine) + '</div>' : '') +
+    (redesDet ? '<div class="sub">' + esc(redesDet) + '</div>' : '') +
+    (verLine ? '<div class="sub">' + esc(verLine) + '</div>' : '') +
+    (osfLine ? '<div class="sub">' + esc(osfLine) + '</div>' : '') +
+    (escLine ? '<div class="sub">' + esc(escLine) + '</div>' : '') +
+    '<div class="sub">Detectado ' + timeAgo(d.detectadoEn) + (d.detectadoPor ? ' por ' + esc(d.detectadoPor) : '') + '</div>' +
+    (detLine ? '<div class="sub">' + detLine + '</div>' : '') +
+    detEstadoHtml(d) +
+    '<div class="actions"><button class="btn-green" data-det-use="' + esc(d.id) + '">Usar este equipo</button>' +
+    (adLine ? '<button class="btn-dark" data-det-anydesk="' + esc(d.anydeskId) + '">🖥️ Conectar por AnyDesk</button>' : '') +
+    '<button class="btn-dark" data-det-save="' + esc(d.id) + '">💾 Guardar para después</button>' +
+    '<button class="btn-dark" data-det-wa="' + esc(d.id) + '">📲 Compartir por WhatsApp</button>' +
+    '<button class="btn-dark" data-det-mail="' + esc(d.id) + '">✉️ Compartir por correo</button>' +
+    '<button class="btn-ghost" data-det-del="' + esc(d.id) + '">Descartar</button></div></div>';
+}
+// Equipos detectados (282): solo se listan los NO usados. El más
+// reciente aparece solo como principal («Recién detectado») y los
+// demás se organizan en Pendientes / Guardados / Entregados con
+// contadores (el principal no se duplica en la lista inferior, pero
+// su estado se cambia desde su propia tarjeta).
 function renderDetectados() {
   var box = document.getElementById('detList');
   if (!box) return;
-  var list = detectados.filter(function (d) { return !d.usado; });
-  if (!list.length) { box.innerHTML = '<div class="empty">No hay equipos detectados pendientes.</div>'; refreshDetectarBtn(); return; }
-  box.innerHTML = list.map(function (d) {
-    var detLine = detLineFor(d);
-    var hwLine = hardwareLine(d);
-    if (d.so) hwLine = hwLine ? hwLine + ' • SO: ' + d.so : 'SO: ' + d.so;
-    var verLine = versionesLine(d.versiones);
-    var adLine = anydeskLine(d);
-    var redesDet = redesLine(d);
-    var osfLine = osFuenteLine(d);
-    var escLine = escritorioLine(d);
-    return '<div class="card"><h2>' + esc(d.hostname || 'Equipo') + '</h2>' +
-      '<div class="sub">' + esc((d.marca || '') + ' ' + (d.modelo || '')) + ' · Serie: ' + esc(d.serie || '—') + '</div>' +
-      (hwLine ? '<div class="sub">' + esc(hwLine) + '</div>' : '') +
-      (adLine ? '<div class="sub">' + esc(adLine) + '</div>' : '') +
-      (redesDet ? '<div class="sub">' + esc(redesDet) + '</div>' : '') +
-      (verLine ? '<div class="sub">' + esc(verLine) + '</div>' : '') +
-      (osfLine ? '<div class="sub">' + esc(osfLine) + '</div>' : '') +
-      (escLine ? '<div class="sub">' + esc(escLine) + '</div>' : '') +
-      '<div class="sub">Detectado ' + timeAgo(d.detectadoEn) + (d.detectadoPor ? ' por ' + esc(d.detectadoPor) : '') + '</div>' +
-      (detLine ? '<div class="sub">' + detLine + '</div>' : '') +
-      '<div class="actions"><button class="btn-green" data-det-use="' + esc(d.id) + '">Usar este equipo</button>' +
-      (adLine ? '<button class="btn-dark" data-det-anydesk="' + esc(d.anydeskId) + '">🖥️ Conectar por AnyDesk</button>' : '') +
-      '<button class="btn-dark" data-det-save="' + esc(d.id) + '">💾 Guardar para después</button>' +
-      '<button class="btn-dark" data-det-wa="' + esc(d.id) + '">📲 Compartir por WhatsApp</button>' +
-      '<button class="btn-dark" data-det-mail="' + esc(d.id) + '">✉️ Compartir por correo</button>' +
-      '<button class="btn-ghost" data-det-del="' + esc(d.id) + '">Descartar</button></div></div>';
-  }).join('');
+  refreshLimpiarInicioBtn();
+  var ag = agruparDetectados(detectados);
+  if (!ag.principal) { box.innerHTML = '<div class="empty">No hay equipos detectados pendientes.</div>'; refreshDetectarBtn(); return; }
+  var html = '<h3 class="det-seccion">🆕 Recién detectado</h3>' + detCardHtml(ag.principal, true);
+  DET_ESTADOS.forEach(function (e) {
+    var lista = ag.grupos[e];
+    html += '<h3 class="det-seccion">' + DET_ESTADO_PLURAL[e] + ' (' + lista.length + ')</h3>';
+    html += lista.length ? lista.map(function (d) { return detCardHtml(d, false); }).join('')
+      : '<div class="empty">Sin equipos ' + DET_ESTADO_PLURAL[e].toLowerCase() + '.</div>';
+  });
+  box.innerHTML = html;
   refreshDetectarBtn();
 }
 async function migrateLocalPreparations() {
@@ -2962,7 +3129,10 @@ function detShareText(d, corto) {
   if (av && vl.indexOf('Antivirus:') === -1) lines.push('Antivirus: ' + av);
   var imp = d.impresora || det.impresora || '';
   if (imp) lines.push('Impresora: ' + imp);
-  // WhatsApp (corto=true) termina aquí, en la línea de Impresora.
+  var bl = bitlockerLine(d);
+  if (bl) lines.push(bl);
+  // WhatsApp (corto=true) termina aquí: en BitLocker si hay dato, si
+  // no en la línea de Impresora (como antes).
   // El correo usa el texto completo, con lo que sigue.
   if (corto) return lines.join('\n');
   var pol = d.politicas || det.politicas || null;
@@ -4886,7 +5056,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.31';
+  txt += 'Versión 2.5.32';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
@@ -4926,8 +5096,11 @@ document.getElementById('btnSolMail').addEventListener('click', function () {
   window.location.href = 'mailto:?subject=' + encodeURIComponent('Resumen: Solucionar problemas') + '&body=' + encodeURIComponent(txt);
 });
 document.getElementById('btnSolVolver').addEventListener('click', function () { showVista('inicio'); });
+document.getElementById('btnLimpiarInicio').addEventListener('click', function () { limpiarMenuInicioUI(); });
 document.getElementById('detList').addEventListener('click', function (e) {
   var t = e.target;
+  var estBtn = t.closest('[data-det-estado]');
+  if (estBtn) { cloudSetDetectadoEstado(estBtn.getAttribute('data-det-estado'), estBtn.getAttribute('data-estado')); return; }
   var adk = t.closest('[data-det-anydesk]');
   if (adk) {
     var dd = detectados.find(function (x) { return String(x.anydeskId) === String(adk.getAttribute('data-det-anydesk')); });
@@ -5801,6 +5974,8 @@ function compileObservacionesDetectadas(d) {
   if (ad) lines.push(ad);
   var imp = d.impresora || det.impresora || '';
   if (imp) lines.push('Impresora: ' + imp);
+  var bl2 = bitlockerLine(d);
+  if (bl2) lines.push(bl2);
   var av = ver.antivirus || d.antivirus || det.antivirus || '';
   if (av) lines.push('Antivirus: ' + av);
   var pol = d.politicas || det.politicas || null;
@@ -5926,22 +6101,40 @@ function refreshMantAdminFilter() {
   }).join('');
   sel.value = cur;
 }
+function mantDetCardHtml(d, esPrincipal) {
+  var hwLine = hardwareLine(d);
+  if (d.so) hwLine = hwLine ? hwLine + ' • SO: ' + d.so : 'SO: ' + d.so;
+  var blLine = bitlockerLine(d);
+  var estado = detEstado(d);
+  var badgeCls = estado === 'entregado' ? 'b-listo' : (estado === 'guardado' ? 'b-entr' : 'b-prep');
+  return '<div class="card' + (esPrincipal ? ' det-principal' : '') + '"><h2>' + esc(d.hostname || 'Equipo') + '</h2>' +
+    (esPrincipal ? '<span class="badge b-listo">🆕 Recién detectado</span> ' : '') +
+    '<span class="badge ' + badgeCls + '">' + DET_ESTADO_LABEL[estado] + '</span>' +
+    '<div class="sub">' + esc((d.marca || '') + ' ' + (d.modelo || '')) + ' · Serie: ' + esc(d.serie || '—') + '</div>' +
+    (hwLine ? '<div class="sub">' + esc(hwLine) + '</div>' : '') +
+    (blLine ? '<div class="sub">' + esc(blLine) + '</div>' : '') +
+    '<div class="sub">Detectado ' + timeAgo(d.detectadoEn) + (d.detectadoPor ? ' por ' + esc(d.detectadoPor) : '') + '</div>' +
+    detEstadoHtml(d) +
+    '<div class="actions"><button class="btn-green" data-mant-det-use="' + esc(d.id) + '">🔧 Dar mantenimiento a este equipo</button>' +
+    '<button class="btn-dark" data-mant-det-wa="' + esc(d.id) + '">📲 Compartir por WhatsApp</button>' +
+    '<button class="btn-dark" data-mant-det-mail="' + esc(d.id) + '">✉️ Compartir por correo</button></div></div>';
+}
+// Mantenimientos (282): misma organización que Equipos detectados:
+// principal recién detectado y el resto en Pendientes / Guardados /
+// Entregados con contadores.
 function renderMantDetectados() {
   var box = document.getElementById('mantDetList');
   if (!box) return;
-  var list = detectados.filter(function (d) { return !d.usado; });
-  if (!list.length) { box.innerHTML = '<div class="empty">No hay equipos detectados pendientes.</div>'; return; }
-  box.innerHTML = list.map(function (d) {
-    var hwLine = hardwareLine(d);
-    if (d.so) hwLine = hwLine ? hwLine + ' • SO: ' + d.so : 'SO: ' + d.so;
-    return '<div class="card"><h2>' + esc(d.hostname || 'Equipo') + '</h2>' +
-      '<div class="sub">' + esc((d.marca || '') + ' ' + (d.modelo || '')) + ' · Serie: ' + esc(d.serie || '—') + '</div>' +
-      (hwLine ? '<div class="sub">' + esc(hwLine) + '</div>' : '') +
-      '<div class="sub">Detectado ' + timeAgo(d.detectadoEn) + (d.detectadoPor ? ' por ' + esc(d.detectadoPor) : '') + '</div>' +
-            '<div class="actions"><button class="btn-green" data-mant-det-use="' + esc(d.id) + '">🔧 Dar mantenimiento a este equipo</button>' +
-            '<button class="btn-dark" data-mant-det-wa="' + esc(d.id) + '">📲 Compartir por WhatsApp</button>' +
-            '<button class="btn-dark" data-mant-det-mail="' + esc(d.id) + '">✉️ Compartir por correo</button></div></div>';
-  }).join('');
+  var ag = agruparDetectados(detectados);
+  if (!ag.principal) { box.innerHTML = '<div class="empty">No hay equipos detectados pendientes.</div>'; return; }
+  var html = '<h3 class="det-seccion">🆕 Recién detectado</h3>' + mantDetCardHtml(ag.principal, true);
+  DET_ESTADOS.forEach(function (e) {
+    var lista = ag.grupos[e];
+    html += '<h3 class="det-seccion">' + DET_ESTADO_PLURAL[e] + ' (' + lista.length + ')</h3>';
+    html += lista.length ? lista.map(function (d) { return mantDetCardHtml(d, false); }).join('')
+      : '<div class="empty">Sin equipos ' + DET_ESTADO_PLURAL[e].toLowerCase() + '.</div>';
+  });
+  box.innerHTML = html;
 }
 function renderMantCheckboxes() {
   function groupHtml(prefix) {
@@ -7401,6 +7594,8 @@ document.getElementById('btnMantDetectar').addEventListener('click', function ()
   });
 });
 document.getElementById('mantDetList').addEventListener('click', function (e) {
+  var estBtnM = e.target.closest('[data-det-estado]');
+  if (estBtnM) { cloudSetDetectadoEstado(estBtnM.getAttribute('data-det-estado'), estBtnM.getAttribute('data-estado')); return; }
   var b = e.target.closest('[data-mant-det-use]');
   if (b) { mantUseDetectado(b.getAttribute('data-mant-det-use')); return; }
   // (259) Compartir características del equipo detectado (igual que en

@@ -746,13 +746,40 @@ async function getCarta(id) {
 // existe, si no hostname + '-' + detectadoEn. Cada detección nueva pone
 // usado=false y detectadoEn=ahora, así que volver a detectar un equipo ya
 // usado lo trae de vuelta al panel.
+// Estado (282): pendiente | guardado | entregado, en el campo `estado`
+// del mismo documento (con estadoActualizadoEn/estadoActualizadoPor).
+// Recién detectado = pendiente SOLO si el documento es nuevo o no tenía
+// estado válido; al redetectar el mismo equipo NO se reinicia un estado
+// guardado/entregado a pendiente (se lee el documento antes de escribir
+// y, si ya tenía estado, el campo ni siquiera viaja en el merge).
+const DET_ESTADOS_VALIDOS = ['pendiente', 'guardado', 'entregado'];
 async function reportDetected(info) {
   const d = Object.assign({}, info || {});
   if (d.machineId) d.id = String(d.machineId);
   else if (!d.id) d.id = d.serie ? String(d.serie) : (d.hostname || '') + '-' + (d.detectadoEn || Date.now());
   d.detectadoEn = Date.now();
   d.usado = false;
+  let estadoPrevio = null;
+  try {
+    const snap = await getDoc(doc(db, 'detectados', String(d.id)));
+    if (snap.exists() && DET_ESTADOS_VALIDOS.indexOf(snap.data().estado) !== -1) estadoPrevio = snap.data().estado;
+  } catch (e) { /* sin lectura previa: se trata como nuevo */ }
+  if (estadoPrevio) {
+    delete d.estado;
+    delete d.estadoActualizadoEn;
+    delete d.estadoActualizadoPor;
+  } else {
+    d.estado = 'pendiente';
+  }
   return setDoc(doc(db, 'detectados', String(d.id)), d, { merge: true });
+}
+async function setDetectadoEstado(id, estado, por) {
+  if (DET_ESTADOS_VALIDOS.indexOf(estado) === -1) throw new Error('Estado inválido: ' + estado);
+  return updateDoc(doc(db, 'detectados', String(id)), {
+    estado: estado,
+    estadoActualizadoEn: Date.now(),
+    estadoActualizadoPor: por || ''
+  });
 }
 function subscribeDetectados(cb) {
   return onSnapshot(
@@ -980,6 +1007,7 @@ window.Cloud = {
   subscribeDetectados,
   deleteDetectado,
   markDetectadoUsado,
+  setDetectadoEstado,
   crearSesionRemota,
   obtenerSesionRemota,
   actualizarSesionRemota,
