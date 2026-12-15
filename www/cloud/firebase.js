@@ -759,6 +759,19 @@ async function reportDetected(info) {
   else if (!d.id) d.id = d.serie ? String(d.serie) : (d.hostname || '') + '-' + (d.detectadoEn || Date.now());
   d.detectadoEn = Date.now();
   d.usado = false;
+  // Dueño de la detección (283): cada analista solo ve los equipos
+  // que él escaneó (suscripción filtrada + reglas); el admin ve
+  // todos. creadoPor = uid de quien detecta AHORA: si otro analista
+  // redetecta el mismo equipo, el documento pasa a ser suyo (el
+  // anterior deja de verlo) y, como la lectura previa le está vedada
+  // por las reglas, su estado nace pendiente. Los documentos viejos
+  // sin creadoPor solo los ve el admin hasta que alguien los
+  // redetecta y los adopta con su uid.
+  const u = (typeof auth !== 'undefined' && auth) ? auth.currentUser : null;
+  if (u) {
+    d.creadoPor = u.uid;
+    d.creadoPorNombre = d.detectadoPor || u.email || '';
+  }
   let estadoPrevio = null;
   try {
     const snap = await getDoc(doc(db, 'detectados', String(d.id)));
@@ -781,9 +794,17 @@ async function setDetectadoEstado(id, estado, por) {
     estadoActualizadoPor: por || ''
   });
 }
-function subscribeDetectados(cb) {
+// uidOpcional filtra por creadoPor (283: el analista solo ve los
+// equipos que él detectó; sin él, el admin suscribe todos). La query
+// del analista NO lleva orderBy: where + orderBy en otro campo
+// exigiría índice compuesto; el orden por detectadoEn lo hace el
+// cliente en agruparDetectados (mismo patrón que responsivas).
+function subscribeDetectados(cb, uidOpcional) {
+  const q = uidOpcional
+    ? query(collection(db, 'detectados'), where('creadoPor', '==', uidOpcional), limit(50))
+    : query(collection(db, 'detectados'), orderBy('detectadoEn', 'desc'), limit(50));
   return onSnapshot(
-    query(collection(db, 'detectados'), orderBy('detectadoEn', 'desc'), limit(50)),
+    q,
     (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))),
     (err) => console.warn('[Cloud] Error en snapshot de detectados:', err)
   );

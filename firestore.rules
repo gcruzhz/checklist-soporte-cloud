@@ -38,10 +38,26 @@ service cloud.firestore {
       allow read, write: if isActive();
     }
 
-    // Equipos detectados: el detector de escritorio los reporta y los
-    // teléfonos los leen para usarlos o descartarlos.
+    // Equipos detectados (283): cada analista solo ve los equipos
+    // que él escaneó (creadoPor propio); el admin ve todos. Mismo
+    // patrón que /responsivas/{id} y /usuariosAlfalab/{id}, sin
+    // página pública (get también propio/admin). Los documentos
+    // viejos sin creadoPor solo los ve el admin; quien redetecta el
+    // equipo lo adopta poniendo su uid en creadoPor (reportDetected
+    // siempre lo escribe, así que redetectar el equipo de otro
+    // analista también transfiere la propiedad al que escaneó de
+    // último). Crear sin creadoPor se sigue permitiendo por
+    // compatibilidad con clientes 2.5.32 aún sin actualizar: esos
+    // documentos quedan visibles solo para el admin hasta que se
+    // redetectan con la 2.5.33.
     match /detectados/{id} {
-      allow read, write: if isActive();
+      allow list, get: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
+      allow create: if isActive() && (!('creadoPor' in request.resource.data)
+        || request.resource.data.creadoPor == request.auth.uid);
+      allow update: if isActive() && (isAdmin()
+        || resource.data.creadoPor == request.auth.uid
+        || request.resource.data.creadoPor == request.auth.uid);
+      allow delete: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
     }
 
     // Chat individual (1 a 1): solo los dos participantes pueden leer y

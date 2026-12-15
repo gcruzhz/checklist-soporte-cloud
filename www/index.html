@@ -83,7 +83,7 @@
   .b-listo { background: #d9f2c2; color: #2e6b00; }
   .b-entr { background: #e3e8ef; color: #445; }
   .det-principal { border: 2px solid #73BA25; }
-  .det-seccion { margin: 14px 0 8px; font-size: 15px; color: #0C322C; }
+  .det-seccion { margin: 16px 0 8px; padding: 6px 10px; font-size: 16px; font-weight: 700; color: #0C322C; background: #E3F2D8; border-left: 5px solid #73BA25; border-radius: 6px; }
   .det-estado { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
   .det-estado .det-estado-label { font-size: 13px; font-weight: 700; color: #0C322C; margin-right: 2px; }
   .det-estado .chip[aria-pressed="true"] { background: #0C322C; color: #fff; }
@@ -192,7 +192,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.32</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.33</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -372,7 +372,7 @@
 
   <div class="panel" id="detBox" hidden>
     <b>&#128187; Equipos detectados</b>
-    <div class="share-note">Equipos que el detector vio en la red. Toca «Usar este equipo» para llenar el formulario de Nuevo equipo con sus datos, o «Guardar para después» para dejarlo en En preparación como borrador y completarlo luego. El equipo recién detectado aparece primero y los demás se organizan en Pendientes, Guardados y Entregados; el estado de cada equipo se puede cambiar en su tarjeta y se sincroniza entre teléfonos y escritorio.</div>
+    <div class="share-note">Equipos que el detector vio en la red. Toca «Usar este equipo» para llenar el formulario de Nuevo equipo con sus datos, o «Guardar para después» para dejarlo en En preparación como borrador y completarlo luego. El equipo recién detectado aparece primero, solo en su sección, y los demás se organizan en Pendientes, Guardados y Entregados; el estado de cada equipo se puede cambiar en su tarjeta y se sincroniza entre teléfonos y escritorio. Cada analista solo ve los equipos que él detectó; el administrador ve los de todos.</div>
     <div class="card" id="inicioCleanBox">
       <b>🧹 Menú Inicio de Windows 11</b>
       <div class="share-note" id="inicioCleanNote">Solo está disponible en la app de escritorio de Windows; desde el teléfono no se puede limpiar el menú Inicio de la PC.</div>
@@ -440,7 +440,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.32</div>
+    <div class="line">Versión: 2.5.33</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -1216,15 +1216,42 @@ var DET_ESTADOS = ['pendiente', 'guardado', 'entregado'];
 var DET_ESTADO_LABEL = { pendiente: 'Pendiente', guardado: 'Guardado', entregado: 'Entregado' };
 var DET_ESTADO_PLURAL = { pendiente: 'Pendientes', guardado: 'Guardados', entregado: 'Entregados' };
 function detEstado(d) {
-  var e = d && d.estado;
+  var e = d && d.estado ? String(d.estado).trim().toLowerCase() : '';
   return DET_ESTADOS.indexOf(e) !== -1 ? e : 'pendiente';
+}
+// Fecha de detección robusta (283): número (lo normal), texto
+// numérico/ISO o Timestamp de Firestore ({seconds} o toMillis()).
+// Con un detectadoEn no numérico la resta del orden daba NaN y el
+// «recién detectado» salía cualquiera: la lista se veía desorganizada.
+function detTime(d) {
+  var v = d && d.detectadoEn;
+  if (typeof v === 'number' && isFinite(v)) return v;
+  if (v && typeof v.toMillis === 'function') return v.toMillis();
+  if (v && typeof v.seconds === 'number') return v.seconds * 1000;
+  if (v && typeof v._seconds === 'number') return v._seconds * 1000;
+  var n = Number(v);
+  if (isFinite(n) && n > 0) return n;
+  var t = Date.parse(v);
+  return isFinite(t) ? t : 0;
+}
+// Visibilidad por analista (283): el admin ve todos; el analista
+// solo los suyos (creadoPor == su uid). Los documentos viejos sin
+// creadoPor solo los ve el admin. La suscripción ya filtra en
+// Firestore y las reglas lo refuerzan; este filtro en cliente es la
+// red de seguridad si llega algo de más.
+function detVisiblePara(list, uid, esAdmin) {
+  return (list || []).filter(function (d) {
+    if (!d) return false;
+    if (esAdmin) return true;
+    return !!uid && d.creadoPor === uid;
+  });
 }
 // Agrupa los detectados no usados (282): el más reciente es el
 // principal («Recién detectado») y NO se duplica abajo; el resto va a
 // Pendientes / Guardados / Entregados según su estado.
 function agruparDetectados(list) {
   var sorted = (list || []).filter(function (d) { return d && !d.usado; }).slice()
-    .sort(function (a, b) { return (b.detectadoEn || 0) - (a.detectadoEn || 0); });
+    .sort(function (a, b) { return detTime(b) - detTime(a); });
   var grupos = { pendiente: [], guardado: [], entregado: [] };
   sorted.slice(1).forEach(function (d) { grupos[detEstado(d)].push(d); });
   return { principal: sorted.length ? sorted[0] : null, grupos: grupos, total: sorted.length };
@@ -1264,7 +1291,13 @@ function bitlockerLine(d) {
   var b = bitlockerDe(d);
   if (!b) return '';
   if (b.disponible === false || b.activado == null) {
-    return 'BitLocker: no se pudo verificar' + (b.requiereAdmin ? ' (requiere administrador)' : (b.detalle ? ' (' + b.detalle + ')' : ''));
+    // Motivo estructurado (283): «requiere administrador» solo si de
+    // verdad faltan permisos; si la edición no trae BitLocker se
+    // dice eso, y cualquier otro fallo muestra su causa real. Los
+    // documentos viejos sin motivo conservan el texto de la 282.
+    if (b.motivo === 'sinBitLocker') return 'BitLocker: no disponible en esta edición de Windows';
+    if (b.motivo === 'sinPermisos' || (!b.motivo && b.requiereAdmin)) return 'BitLocker: no se pudo verificar (requiere administrador)';
+    return 'BitLocker: no se pudo verificar' + (b.detalle ? ' (' + b.detalle + ')' : '');
   }
   var parts = [];
   if (b.activado === false) {
@@ -1917,7 +1950,7 @@ function renderDetectados() {
   refreshLimpiarInicioBtn();
   var ag = agruparDetectados(detectados);
   if (!ag.principal) { box.innerHTML = '<div class="empty">No hay equipos detectados pendientes.</div>'; refreshDetectarBtn(); return; }
-  var html = '<h3 class="det-seccion">🆕 Recién detectado</h3>' + detCardHtml(ag.principal, true);
+  var html = '<h3 class="det-seccion">🆕 Recién detectado (1)</h3>' + detCardHtml(ag.principal, true);
   DET_ESTADOS.forEach(function (e) {
     var lista = ag.grupos[e];
     html += '<h3 class="det-seccion">' + DET_ESTADO_PLURAL[e] + ' (' + lista.length + ')</h3>';
@@ -2122,14 +2155,17 @@ async function onAuthChanged(user) {
     if (window.Cloud.subscribeDetectados) {
       if (cloudDetectadosUnsub) cloudDetectadosUnsub();
       cloudDetectadosUnsub = window.Cloud.subscribeDetectados(function (docs) {
-        detectados = docs || [];
+        // 283: el analista solo ve los suyos (la query ya filtra por
+        // creadoPor y las reglas lo refuerzan; detVisiblePara es la
+        // red de seguridad en cliente). El admin ve todos.
+        detectados = detVisiblePara(docs || [], cloudUser ? cloudUser.uid : null, cloudRole === 'admin');
         renderDetectados();
         // (252) Si el panel de Mantenimientos está abierto, la lista
         // se actualiza sola cuando llega la detección (la escritura
         // de reportDetected y la suscripción no son instantáneas).
         var mb = document.getElementById('mantDetBox');
         if (mb && !mb.hidden) renderMantDetectados();
-      });
+      }, cloudRole === 'admin' ? null : (cloudUser ? cloudUser.uid : null));
     }
     if (window.Cloud.subscribeMantenimientos) {
       if (cloudMantUnsub) cloudMantUnsub();
@@ -5056,7 +5092,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.32';
+  txt += 'Versión 2.5.33';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
@@ -6127,7 +6163,7 @@ function renderMantDetectados() {
   if (!box) return;
   var ag = agruparDetectados(detectados);
   if (!ag.principal) { box.innerHTML = '<div class="empty">No hay equipos detectados pendientes.</div>'; return; }
-  var html = '<h3 class="det-seccion">🆕 Recién detectado</h3>' + mantDetCardHtml(ag.principal, true);
+  var html = '<h3 class="det-seccion">🆕 Recién detectado (1)</h3>' + mantDetCardHtml(ag.principal, true);
   DET_ESTADOS.forEach(function (e) {
     var lista = ag.grupos[e];
     html += '<h3 class="det-seccion">' + DET_ESTADO_PLURAL[e] + ' (' + lista.length + ')</h3>';
