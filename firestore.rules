@@ -309,6 +309,189 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
+    // Sesiones Técnico IA: la PC diagnostica con IA y propone UN
+    // arreglo seguro; el celular del mismo analista (o el admin)
+    // aprueba o rechaza; solo entonces la PC ejecuta. Un documento
+    // por propuesta de arreglo (grupoId enlaza la escalera completa).
+    match /sesionesTecnicoIA/{id} {
+      function esDueno() {
+        return resource.data.creadoPor == request.auth.uid;
+      }
+      function puedeVer() {
+        return isActive() && (isAdmin() || esDueno());
+      }
+      // Campos de nacimiento: nunca cambian tras crear.
+      function baseInmutable() {
+        return request.resource.data.creadoPor == resource.data.creadoPor
+          && request.resource.data.creadoPorNombre == resource.data.creadoPorNombre
+          && request.resource.data.creadoEn == resource.data.creadoEn
+          && request.resource.data.expiraEn == resource.data.expiraEn
+          && request.resource.data.origen == resource.data.origen
+          && request.resource.data.version == resource.data.version
+          && request.resource.data.grupoId == resource.data.grupoId
+          && request.resource.data.problema == resource.data.problema
+          && request.resource.data.equipo == resource.data.equipo;
+      }
+      function nonceOk(campo) {
+        return resource.data.propuesta is map
+          && request.resource.data[campo] is map
+          && request.resource.data[campo].nonce == resource.data.propuesta.nonce;
+      }
+
+      allow list, get: if puedeVer();
+
+      allow create: if isActive()
+        && request.resource.data.keys().hasOnly([
+             'creadoPor', 'creadoPorNombre', 'creadoEn', 'actualizadoEn',
+             'expiraEn', 'origen', 'version', 'grupoId', 'problema',
+             'equipo', 'estado', 'diagnostico', 'propuesta',
+             'aprobacion', 'ejecucion', 'cierre'])
+        && request.resource.data.creadoPor == request.auth.uid
+        && request.resource.data.creadoPorNombre is string
+        && request.resource.data.creadoPorNombre.size() <= 120
+        && request.resource.data.creadoEn == request.time
+        && request.resource.data.actualizadoEn == request.time
+        && request.resource.data.expiraEn is timestamp
+        && request.resource.data.expiraEn > request.time
+        && request.resource.data.expiraEn < request.time + duration.value(31, 'm')
+        && request.resource.data.origen == 'escritorio'
+        && request.resource.data.version == 1
+        && request.resource.data.grupoId is string
+        && request.resource.data.grupoId.size() <= 64
+        && request.resource.data.problema is string
+        && request.resource.data.problema.size() > 0
+        && request.resource.data.problema.size() <= 1000
+        && request.resource.data.equipo is map
+        && request.resource.data.estado == 'creada'
+        && request.resource.data.diagnostico == null
+        && request.resource.data.propuesta == null
+        && request.resource.data.aprobacion == null
+        && request.resource.data.ejecucion == null
+        && request.resource.data.cierre == null;
+
+      // --- Diagnóstico (la PC escribe hallazgos y, al final, la
+      // propuesta; la propuesta solo se puede poner UNA vez, al pasar
+      // a 'esperandoAprobacion', y ya no se toca) ---
+      allow update: if puedeVer() && baseInmutable()
+        && request.resource.data.aprobacion == resource.data.aprobacion
+        && request.resource.data.ejecucion == resource.data.ejecucion
+        && request.resource.data.cierre == resource.data.cierre
+        && (
+          // creada -> diagnosticando (arranca) o diagnosticando ->
+          // diagnosticando (avance: solo cambia el diagnóstico)
+          (resource.data.estado in ['creada', 'diagnosticando']
+            && request.resource.data.estado == 'diagnosticando'
+            && request.resource.data.propuesta == resource.data.propuesta
+            && request.resource.data.diff(resource.data).changedKeys()
+                 .hasOnly(['estado', 'actualizadoEn', 'diagnostico']))
+          // diagnosticando -> esperandoAprobacion (propuesta nace aquí)
+          || (resource.data.estado == 'diagnosticando'
+            && request.resource.data.estado == 'esperandoAprobacion'
+            && resource.data.propuesta == null
+            && request.resource.data.propuesta is map
+            && request.resource.data.propuesta.accionId is string
+            && request.resource.data.propuesta.accionId.size() <= 64
+            && request.resource.data.propuesta.parametros is map
+            && request.resource.data.propuesta.riesgo in ['bajo', 'medio', 'alto']
+            && request.resource.data.propuesta.etiqueta is string
+            && request.resource.data.propuesta.etiqueta.size() <= 200
+            && request.resource.data.propuesta.nonce is string
+            && request.resource.data.propuesta.nonce.size() >= 16
+            && request.resource.data.diff(resource.data).changedKeys()
+                 .hasOnly(['estado', 'actualizadoEn', 'diagnostico', 'propuesta']))
+          // diagnosticando -> sinArreglo | error (cierre sin propuesta)
+          || (resource.data.estado == 'diagnosticando'
+            && request.resource.data.estado in ['sinArreglo', 'error']
+            && request.resource.data.propuesta == resource.data.propuesta
+            && request.resource.data.diff(resource.data).changedKeys()
+                 .hasOnly(['estado', 'actualizadoEn', 'diagnostico']))
+        );
+
+      // --- Aprobación (celular del dueño o admin; la propuesta y el
+      // diagnóstico ya no se pueden tocar; debe repetir el nonce y
+      // llegar antes de que expire la sesión) ---
+      allow update: if puedeVer() && baseInmutable()
+        && resource.data.estado == 'esperandoAprobacion'
+        && request.resource.data.estado in ['aprobada', 'rechazada']
+        && request.time < resource.data.expiraEn
+        && request.resource.data.diagnostico == resource.data.diagnostico
+        && request.resource.data.propuesta == resource.data.propuesta
+        && request.resource.data.ejecucion == resource.data.ejecucion
+        && request.resource.data.cierre == resource.data.cierre
+        && nonceOk('aprobacion')
+        && request.resource.data.aprobacion.porUid == request.auth.uid
+        && request.resource.data.aprobacion.decision == request.resource.data.estado
+        && request.resource.data.diff(resource.data).changedKeys()
+             .hasOnly(['estado', 'actualizadoEn', 'aprobacion']);
+
+      // --- Ejecución (la PC reclama aprobada -> ejecutando y luego
+      // cierra con el resultado; mismo nonce; el reclamo debe ser
+      // antes de expirar, el cierre puede llegar después: UAC y
+      // arreglos tardan) ---
+      allow update: if puedeVer() && baseInmutable()
+        && request.resource.data.diagnostico == resource.data.diagnostico
+        && request.resource.data.propuesta == resource.data.propuesta
+        && request.resource.data.aprobacion == resource.data.aprobacion
+        && request.resource.data.cierre == resource.data.cierre
+        && nonceOk('ejecucion')
+        && (
+          (resource.data.estado == 'aprobada'
+            && request.resource.data.estado == 'ejecutando'
+            && request.time < resource.data.expiraEn)
+          || (resource.data.estado == 'ejecutando'
+            && request.resource.data.estado in ['terminada', 'errorEjecucion'])
+        )
+        && request.resource.data.diff(resource.data).changedKeys()
+             .hasOnly(['estado', 'actualizadoEn', 'ejecucion']);
+
+      // --- Cancelar / expirar (solo desde estados no terminales;
+      // 'expirada' exige que de verdad ya venció) ---
+      allow update: if puedeVer() && baseInmutable()
+        && resource.data.estado in ['creada', 'diagnosticando',
+             'esperandoAprobacion', 'aprobada']
+        && request.resource.data.estado in ['cancelada', 'expirada']
+        && (request.resource.data.estado == 'cancelada'
+            || request.time >= resource.data.expiraEn)
+        && request.resource.data.diagnostico == resource.data.diagnostico
+        && request.resource.data.propuesta == resource.data.propuesta
+        && request.resource.data.aprobacion == resource.data.aprobacion
+        && request.resource.data.ejecucion == resource.data.ejecucion
+        && request.resource.data.diff(resource.data).changedKeys()
+             .hasOnly(['estado', 'actualizadoEn', 'cierre']);
+
+      // Auditoría inmutable: ni el dueño ni el admin borran sesiones
+      // desde la app. Retención: consola/TTL (ver nota arriba).
+      allow delete: if false;
+
+      // Auditoría append-only de la sesión: cada paso deja un evento
+      // (creada, diagnostico, propuesta, aprobada, rechazada,
+      // ejecutando, terminada, error, cancelada, expirada).
+      match /eventos/{eventoId} {
+        function padre() {
+          return get(/databases/$(database)/documents/sesionesTecnicoIA/$(id)).data;
+        }
+        function puedeVerPadre() {
+          return isActive()
+            && (isAdmin() || padre().creadoPor == request.auth.uid);
+        }
+        allow list, get: if puedeVerPadre();
+        allow create: if puedeVerPadre()
+          && request.resource.data.keys().hasOnly(
+               ['tipo', 'actorUid', 'actorNombre', 'en', 'detalle'])
+          && request.resource.data.tipo in ['creada', 'diagnostico',
+               'propuesta', 'aprobada', 'rechazada', 'ejecutando',
+               'terminada', 'errorEjecucion', 'sinArreglo', 'error',
+               'cancelada', 'expirada']
+          && request.resource.data.actorUid == request.auth.uid
+          && request.resource.data.actorNombre is string
+          && request.resource.data.actorNombre.size() <= 120
+          && request.resource.data.en == request.time
+          && request.resource.data.detalle is string
+          && request.resource.data.detalle.size() <= 1000;
+        allow update, delete: if false;
+      }
+    }
+
     // Sesiones de soporte remoto: código de 6 dígitos como id de documento.
     match /remoteSessions/{code} {
       function isCode() {

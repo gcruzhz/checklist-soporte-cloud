@@ -13,6 +13,11 @@
 <script src="cap-plugins/printer-plugin.js"></script>
 <script src="firebase-config.js"></script>
 <script src="cloud/firebase.bundle.js"></script>
+<script src="tecnico-ia/catalogo.js"></script>
+<script src="tecnico-ia/validador.js"></script>
+<script src="tecnico-ia/bucle.js"></script>
+<script src="tecnico-ia/prompt-ia.js"></script>
+<script src="tecnico-ia/sesion-tecnico-ia.js"></script>
 <script src="ocr/tesseract.min.js"></script>
 <style>
   * { box-sizing: border-box; }
@@ -192,7 +197,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.34</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.35</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -280,6 +285,7 @@
       <button class="menu-btn dark" id="btnGoAcuse"><span class="ic">📄</span><span>Acuse Sistemas<small>acuse de recibido de documentos</small></span></button>
       <button class="menu-btn green" id="btnGoCarta"><span class="ic">📑</span><span>Carta Responsiva<small>resguardo de equipo de cómputo</small></span></button>
       <button class="menu-btn dark" id="btnGoSolucionar"><span class="ic">🛠️</span><span>Solucionar problemas<small>chat de ayuda para la PC</small></span></button>
+      <button class="menu-btn green" id="btnGoTecnicoIA"><span class="ic">🤖</span><span>Técnico IA<small id="tecnicoIASmall">diagnostica la PC, apruebas en el celular</small></span></button>
       <button class="menu-btn dark" id="btnGoRemoto"><span class="ic">👁️</span><span>Ver pantalla remota<small>solo ver, sin controlar</small></span></button>
     </div>
   </div>
@@ -440,7 +446,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.34</div>
+    <div class="line">Versión: 2.5.35</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -745,6 +751,33 @@
         <button class="btn-dark" id="btnSolWa">💬 Compartir resumen por WhatsApp</button>
         <button class="btn-dark" id="btnSolMail">✉️ Compartir resumen por correo</button>
         <button class="btn-ghost" id="btnSolVolver">← Volver a Inicio</button>
+      </div>
+    </div>
+  </div>
+  <div id="viewTecnicoIA" hidden>
+    <div class="card">
+      <b>🤖 Técnico IA</b>
+      <div class="share-note" id="tecnicoIANota">La PC se diagnostica con la IA y propone un arreglo seguro; <b>nada se ejecuta hasta que lo apruebes en tu celular</b>. Solo revisiones de solo lectura y arreglos de la lista segura: nunca comandos ni borrar archivos tuyos.</div>
+    </div>
+    <div class="panel" id="tecnicoIAPanelPC">
+      <b>Diagnosticar esta PC</b>
+      <div class="share-note" id="tecnicoIAPCNota">Cuéntame qué le pasa a esta computadora. Yo la reviso y te propongo un arreglo; lo apruebas en tu celular.</div>
+      <div class="row" style="margin-top:10px">
+        <input id="tecnicoIAProblema" type="text" placeholder="Escribe el problema… (ej. está lenta, no imprime)" maxlength="1000" style="flex:1">
+        <button class="btn-green" id="btnTecnicoIAIniciar">🔍 Diagnosticar esta PC</button>
+      </div>
+      <div class="share-note" id="tecnicoIAEstado"></div>
+      <div class="actions">
+        <button class="btn-danger" id="btnTecnicoIACancelar" hidden>Cancelar sesión</button>
+      </div>
+    </div>
+    <div class="panel">
+      <b id="tecnicoIAListaTitulo">Sesiones</b>
+      <div class="share-note">Sin notificaciones push: las aprobaciones llegan en vivo solo con la app abierta. Si no reconoces una sesión, recházala.</div>
+      <div id="tecnicoIALista"><div class="empty">Cargando sesiones…</div></div>
+      <div id="tecnicoIADetalle"></div>
+      <div class="actions">
+        <button class="btn-ghost" id="btnTecnicoIAVolver">← Volver a Inicio</button>
       </div>
     </div>
   </div>
@@ -2226,6 +2259,7 @@ async function onAuthChanged(user) {
     if (cloudMantUnsub) { cloudMantUnsub(); cloudMantUnsub = null; }
     if (cloudModulosUnsub) { cloudModulosUnsub(); cloudModulosUnsub = null; }
     if (cloudUserUnsub) { cloudUserUnsub(); cloudUserUnsub = null; }
+    tecnicoIADesuscribir();
     mantenimientos = [];
     detectados = [];
     refreshDetectarBtn();
@@ -2372,6 +2406,8 @@ async function onAuthChanged(user) {
       if (cloudModulosUnsub) cloudModulosUnsub();
       cloudModulosUnsub = window.Cloud.subscribeModulos(function (d) { modulosAplicar(d); });
     }
+    // (285) Técnico IA: analista solo sus sesiones, admin todas.
+    tecnicoIASuscribir();
     loadModulos();
     startEquipo();
     render();
@@ -5239,7 +5275,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.34';
+  txt += 'Versión 2.5.35';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
@@ -5906,6 +5942,371 @@ document.getElementById('dmChatBox').addEventListener('click', function (e) {
     if (!ok) return;
     window.Cloud.deleteDmMessage(b.getAttribute('data-del-dm')).catch(function () { showToast('No se pudo borrar el mensaje.'); });
   });
+});
+
+// =====================================================================
+// Técnico IA (285) — lógica www lista para pegar en el <script>
+// principal de checklist-cloud/www/index.html, tras el bloque de
+// «Solucionar problemas» (usa esc/showToast/showConfirm/askAI/
+// aiDisponible/cloudUser/cloudRole/technicianName ya definidos).
+// Requiere cargados antes (www/tecnico-ia/): catalogo.js,
+// validador.js, bucle.js, prompt-ia.js, sesion-tecnico-ia.js, y las
+// funciones Cloud.*TecnicoIA de cloud/firebase-tecnico-ia.js.
+// Parches de enganche (MODULOS, showVista, onAuthChanged, logout,
+// botón): ver www/PARCHES-index.md.
+//
+// En PC: crea la sesión, diagnostica con la IA (askAI: Ollama
+// servidor, respaldo Gemini/DeepSeek), propone y espera aprobación.
+// En celular: NO ejecuta nada; solo aprueba/rechaza y ve historial.
+// En Linux: lo solo-Windows se explica como no disponible.
+// =====================================================================
+var cloudTecnicoIAUnsub = null;
+var tecnicoIASesiones = [];
+var tecnicoIASesionPC = null;      // sesión activa creada en esta PC
+var tecnicoIASeleccionada = null;  // id en detalle
+var tecnicoIAEventosUnsub = null;
+var tecnicoIAOcupado = false;
+
+function tecnicoIAEsPC() {
+  return !!(window.Desktop && typeof window.Desktop.tecnicoDiagnosticar === 'function' &&
+    typeof window.Desktop.tecnicoReparar === 'function');
+}
+function tecnicoIACloudOk() {
+  return !!(CLOUD_ENABLED && cloudUser && window.Cloud &&
+    typeof window.Cloud.crearSesionTecnicoIA === 'function' &&
+    typeof window.Cloud.subscribeSesionesTecnicoIA === 'function');
+}
+function tecnicoIASesionMod() {
+  return window.TecnicoIA && window.TecnicoIA.sesion;
+}
+
+function tecnicoIAAbrir() {
+  var nota = document.getElementById('tecnicoIANota');
+  var panelPC = document.getElementById('tecnicoIAPanelPC');
+  var notaPC = document.getElementById('tecnicoIAPCNota');
+  var titulo = document.getElementById('tecnicoIAListaTitulo');
+  if (!tecnicoIACloudOk()) {
+    nota.textContent = 'El Técnico IA necesita sesión iniciada y la app actualizada (nube). Revisa tu conexión e inicia sesión.';
+  }
+  if (window.Desktop && !tecnicoIAEsPC()) {
+    // Escritorio viejo: la web es nueva pero el instalador no trae el ejecutor.
+    panelPC.hidden = false;
+    notaPC.textContent = 'Esta app de escritorio es anterior al Técnico IA: actualiza el instalador de la PC para diagnosticar y reparar. Mientras tanto, aquí solo ves y apruebas sesiones.';
+    document.getElementById('btnTecnicoIAIniciar').disabled = true;
+  } else if (!window.Desktop) {
+    // Celular: degradación clara, solo aprueba.
+    panelPC.hidden = true;
+    titulo.textContent = 'Aprobaciones e historial';
+    nota.innerHTML = 'Aquí <b>apruebas</b> los arreglos que la PC propone. En el celular no se diagnostica ni se ejecuta nada: el diagnóstico se inicia desde la app de escritorio de la PC. Revisa qué va a hacer y en qué equipo antes de aprobar; si no reconoces la sesión, recházala.';
+  } else {
+    panelPC.hidden = false;
+    document.getElementById('btnTecnicoIAIniciar').disabled = tecnicoIAOcupado;
+    if (window.Desktop.platform === 'linux') {
+      notaPC.textContent = 'Esta PC es Linux: reviso red, impresoras, servicios, disco, CPU/RAM, arranque, eventos y batería, y puedo vaciar la caché DNS, limpiar temporales y imprimir página de prueba. Lo de Windows (SFC, DISM, Defender, BitLocker, reiniciar servicios…) no está disponible aquí y te lo diré claro.';
+    }
+  }
+  tecnicoIARenderLista();
+}
+
+function tecnicoIASuscribir() {
+  if (!tecnicoIACloudOk()) return;
+  if (cloudTecnicoIAUnsub) cloudTecnicoIAUnsub();
+  cloudTecnicoIAUnsub = window.Cloud.subscribeSesionesTecnicoIA(function (docs) {
+    var mod = tecnicoIASesionMod();
+    tecnicoIASesiones = (docs || []).filter(function (s) {
+      return !mod || mod.esSesionVisiblePara(
+        s, cloudUser ? cloudUser.uid : null, cloudRole === 'admin');
+    });
+    tecnicoIAActualizarTarjeta();
+    var vista = document.getElementById('viewTecnicoIA');
+    if (vista && !vista.hidden) tecnicoIARenderLista();
+  }, cloudRole === 'admin' ? null : (cloudUser ? cloudUser.uid : null));
+}
+function tecnicoIADesuscribir() {
+  if (cloudTecnicoIAUnsub) { cloudTecnicoIAUnsub(); cloudTecnicoIAUnsub = null; }
+  if (tecnicoIAEventosUnsub) { tecnicoIAEventosUnsub(); tecnicoIAEventosUnsub = null; }
+  tecnicoIASesiones = [];
+  tecnicoIASeleccionada = null;
+}
+function tecnicoIAActualizarTarjeta() {
+  var small = document.getElementById('tecnicoIASmall');
+  if (!small) return;
+  var pendientes = tecnicoIASesiones.filter(function (s) {
+    return s.estado === 'esperandoAprobacion';
+  }).length;
+  small.textContent = pendientes
+    ? '⏳ ' + pendientes + ' arreglo(s) esperando tu aprobación'
+    : 'diagnostica la PC, apruebas en el celular';
+}
+
+function tecnicoIAFecha(ms) {
+  var mod = tecnicoIASesionMod();
+  var t = mod ? mod.aMs(ms) : null;
+  if (!t) return '';
+  var d = new Date(t);
+  return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+function tecnicoIARiesgoHtml(p) {
+  var mod = tecnicoIASesionMod();
+  var etiqueta = (mod && mod.ETIQUETAS_RIESGO[p.riesgo]) || ('Riesgo ' + p.riesgo);
+  var clase = p.riesgo === 'alto' ? 'b-prep' : (p.riesgo === 'medio' ? 'b-prep' : 'b-listo');
+  var html = '<span class="badge ' + clase + '">' + esc(etiqueta) + '</span> ';
+  if (p.requiereAdmin) html += '<span class="badge b-prep">Pide permiso de administrador en la PC</span> ';
+  if (p.reinicio === 'posible') html += '<span class="badge b-prep">Puede pedir reinicio</span> ';
+  if (p.reinicio === 'si') html += '<span class="badge b-prep">Requiere reinicio</span> ';
+  if (p.puntoRestauracion) html += '<span class="badge b-listo">Crea punto de restauración antes</span> ';
+  return html;
+}
+function tecnicoIAPropuestaHtml(s) {
+  var p = s.propuesta;
+  if (!p) return '';
+  var equipo = s.equipo || {};
+  var donde = equipo.hostname || equipo.machineId || 'la PC';
+  var html = '<div><b>' + esc(p.etiqueta) + '</b> en <b>' + esc(donde) + '</b>' +
+    (cloudRole === 'admin' && s.creadoPorNombre
+      ? ' · propuesto por ' + esc(s.creadoPorNombre) : '') + '</div>' +
+    '<div class="share-note">' + esc(p.descripcion || '') + '</div>' +
+    (p.motivoIA ? '<div class="share-note">Motivo de la IA: ' + esc(p.motivoIA) + '</div>' : '') +
+    '<div>' + tecnicoIARiesgoHtml(p) + '</div>';
+  (p.advertencias || []).forEach(function (a) {
+    html += '<div class="share-note">⚠️ ' + esc(a) + '</div>';
+  });
+  var params = p.parametros || {};
+  var claves = Object.keys(params).filter(function (k) { return params[k] !== null; });
+  if (claves.length) {
+    html += '<div class="share-note">' + claves.map(function (k) {
+      return esc(k) + ': ' + esc(String(params[k]));
+    }).join(' · ') + '</div>';
+  }
+  return html;
+}
+
+function tecnicoIASesionHtml(s) {
+  var mod = tecnicoIASesionMod();
+  var etiqueta = (mod && mod.ETIQUETAS_ESTADO[s.estado]) || s.estado;
+  var html = '<div class="card" style="box-shadow:none;border:1px solid #e3e8df">' +
+    '<div><span class="badge ' + (s.estado === 'esperandoAprobacion' ? 'b-prep' : 'b-listo') + '">' +
+    esc(etiqueta) + '</span> <span class="share-note">' + esc(tecnicoIAFecha(s.creadoEn)) +
+    (cloudRole === 'admin' && s.creadoPorNombre ? ' · ' + esc(s.creadoPorNombre) : '') +
+    '</span></div>' +
+    '<div>' + esc(s.problema || '') + '</div>';
+  if (s.estado === 'esperandoAprobacion') {
+    html += tecnicoIAPropuestaHtml(s);
+    var restante = mod ? mod.tiempoRestanteMs(s) : null;
+    if (restante !== null) {
+      html += '<div class="share-note">' + (restante > 0
+        ? 'Vence en ' + Math.max(1, Math.round(restante / 60000)) + ' minuto(s) sin aprobación.'
+        : 'Ya venció: no se puede aprobar.') + '</div>';
+    }
+    html += '<div class="actions">' +
+      '<button class="btn-green" data-tia-aprobar="' + esc(s.id) + '">✅ Aprobar y ejecutar</button>' +
+      '<button class="btn-danger" data-tia-rechazar="' + esc(s.id) + '">✖️ Rechazar</button>' +
+      '</div>';
+  }
+  if (s.estado === 'terminada' && s.ejecucion) {
+    html += '<div class="share-note">Listo ✓ ' + esc(s.ejecucion.mensaje || '') + '</div>';
+  }
+  if (s.estado === 'errorEjecucion' && s.ejecucion) {
+    html += '<div class="share-note">No se pudo: ' + esc(s.ejecucion.error || s.ejecucion.mensaje || '') + '</div>';
+  }
+  if (s.estado === 'expirada') {
+    html += '<div class="share-note">Venció sin aprobación: no se hizo ningún cambio. Vuelve a diagnosticar desde la PC si lo necesitas.</div>';
+  }
+  html += '<div class="actions"><button class="btn-ghost btn-mini" data-tia-detalle="' +
+    esc(s.id) + '">' + (tecnicoIASeleccionada === s.id ? 'Ocultar detalle' : 'Ver detalle e historial') +
+    '</button></div></div>';
+  return html;
+}
+
+function tecnicoIARenderLista() {
+  var box = document.getElementById('tecnicoIALista');
+  if (!box) return;
+  if (!tecnicoIACloudOk()) {
+    box.innerHTML = '<div class="empty">Inicia sesión para ver las sesiones.</div>';
+    return;
+  }
+  var mod = tecnicoIASesionMod();
+  var grupos = mod ? mod.agruparSesiones(tecnicoIASesiones)
+    : { esperando: [], enCurso: [], terminadas: tecnicoIASesiones };
+  if (!tecnicoIASesiones.length) {
+    box.innerHTML = '<div class="empty">No hay arreglos esperando tu aprobación.' +
+      (window.Desktop ? '' : ' Inicia el diagnóstico desde la app de escritorio de la PC.') + '</div>';
+    return;
+  }
+  var html = '';
+  if (grupos.esperando.length) {
+    html += '<h3 class="det-seccion">⏳ Esperando aprobación (' + grupos.esperando.length + ')</h3>' +
+      grupos.esperando.map(tecnicoIASesionHtml).join('');
+  }
+  if (grupos.enCurso.length) {
+    html += '<h3 class="det-seccion">En curso (' + grupos.enCurso.length + ')</h3>' +
+      grupos.enCurso.map(tecnicoIASesionHtml).join('');
+  }
+  if (grupos.terminadas.length) {
+    html += '<h3 class="det-seccion">Terminadas (' + grupos.terminadas.length + ')</h3>' +
+      grupos.terminadas.map(tecnicoIASesionHtml).join('');
+  }
+  box.innerHTML = html;
+}
+
+function tecnicoIARenderDetalle(s, eventos) {
+  var box = document.getElementById('tecnicoIADetalle');
+  if (!box) return;
+  if (!s) { box.innerHTML = ''; return; }
+  var html = '<div class="panel" style="box-shadow:none;border:1px solid #e3e8df">' +
+    '<b>Detalle de la sesión</b>' +
+    '<div class="share-note">Problema: ' + esc(s.problema || '') + '</div>';
+  if (s.diagnostico) {
+    if (s.diagnostico.resumen) {
+      html += '<div class="share-note">Diagnóstico: ' + esc(s.diagnostico.resumen) + '</div>';
+    }
+    (s.diagnostico.lecturas || []).forEach(function (l) {
+      html += '<div class="share-note">• ' + esc(l.id) + ': ' + esc(l.texto) + '</div>';
+    });
+    if (s.diagnostico.rechazosIA) {
+      html += '<div class="share-note">Peticiones de la IA rechazadas por fuera de la lista segura: ' +
+        esc(String(s.diagnostico.rechazosIA)) + '</div>';
+    }
+  }
+  html += tecnicoIAPropuestaHtml(s);
+  if (s.aprobacion) {
+    html += '<div class="share-note">' +
+      (s.aprobacion.decision === 'aprobada' ? 'Aprobado' : 'Rechazado') +
+      ' por ' + esc(s.aprobacion.porNombre || '') + ' · ' +
+      esc(tecnicoIAFecha(s.aprobacion.en)) +
+      (s.aprobacion.nota ? ' · ' + esc(s.aprobacion.nota) : '') + '</div>';
+  }
+  if (s.ejecucion && s.ejecucion.finEn) {
+    html += '<div class="share-note">Ejecución: ' + (s.ejecucion.ok ? '✓ ' : '✖ ') +
+      esc(s.ejecucion.mensaje || s.ejecucion.error || '') + '</div>';
+  }
+  if (eventos && eventos.length) {
+    html += '<b>Historial</b>' + eventos.map(function (e) {
+      return '<div class="share-note">' + esc(tecnicoIAFecha(e.en)) + ' · ' +
+        esc(e.tipo) + ' · ' + esc(e.actorNombre || '') +
+        (e.detalle ? ' — ' + esc(e.detalle) : '') + '</div>';
+    }).join('');
+  }
+  box.innerHTML = html + '</div>';
+}
+
+function tecnicoIASeleccionar(id) {
+  tecnicoIASeleccionada = tecnicoIASeleccionada === id ? null : id;
+  if (tecnicoIAEventosUnsub) { tecnicoIAEventosUnsub(); tecnicoIAEventosUnsub = null; }
+  tecnicoIARenderLista();
+  if (!tecnicoIASeleccionada) { tecnicoIARenderDetalle(null); return; }
+  var s = tecnicoIASesiones.filter(function (x) { return x.id === id; })[0];
+  tecnicoIARenderDetalle(s, []);
+  if (window.Cloud && window.Cloud.subscribeEventosTecnicoIA) {
+    tecnicoIAEventosUnsub = window.Cloud.subscribeEventosTecnicoIA(id, function (eventos) {
+      var actual = tecnicoIASesiones.filter(function (x) { return x.id === id; })[0];
+      tecnicoIARenderDetalle(actual, eventos);
+    });
+  }
+}
+
+async function tecnicoIADecidir(id, decision) {
+  var s = tecnicoIASesiones.filter(function (x) { return x.id === id; })[0];
+  if (!s || !s.propuesta) return;
+  var equipo = (s.equipo && (s.equipo.hostname || s.equipo.machineId)) || 'la PC';
+  if (decision === 'aprobada') {
+    var ok = await showConfirm('¿Aprobar «' + s.propuesta.etiqueta + '» en ' + equipo +
+      '? Se ejecutará en cuanto la PC lo reciba.' +
+      (s.propuesta.requiereAdmin ? ' Pedirá permiso de administrador en esa PC.' : ''));
+    if (!ok) return;
+  }
+  try {
+    await window.Cloud.aprobarSesionTecnicoIA(id, decision, '', technicianName());
+    try {
+      await window.Cloud.registrarEventoTecnicoIA(id, decision,
+        s.propuesta.etiqueta, technicianName());
+    } catch (e) { /* auditoría best-effort */ }
+    showToast(decision === 'aprobada'
+      ? 'Aprobado ✓ La PC lo ejecutará en cuanto lo reciba.'
+      : 'Rechazado. No se hará ningún cambio.');
+  } catch (e) {
+    showToast(e && e.message === 'sesion-vencida'
+      ? 'La sesión ya venció: no se puede aprobar. Vuelve a diagnosticar desde la PC.'
+      : 'No se pudo registrar tu decisión. Revisa tu conexión e inténtalo de nuevo.');
+  }
+}
+
+async function tecnicoIAIniciar() {
+  if (tecnicoIAOcupado) return;
+  if (!tecnicoIAEsPC()) {
+    showToast(window.Desktop
+      ? 'Actualiza la app de escritorio de esta PC para usar el Técnico IA.'
+      : 'En el celular solo se aprueba: inicia el diagnóstico desde la PC.');
+    return;
+  }
+  if (!tecnicoIACloudOk()) {
+    showToast('Inicia sesión y revisa tu conexión: la aprobación viaja por la nube.');
+    return;
+  }
+  if (!aiDisponible()) {
+    showToast('La IA no está disponible (revisa Usuarios → Inteligencia artificial: Ollama o clave de nube).');
+    return;
+  }
+  var problema = document.getElementById('tecnicoIAProblema').value.trim();
+  if (!problema) { showToast('Escribe primero qué le pasa a la PC.'); return; }
+  var estadoEl = document.getElementById('tecnicoIAEstado');
+  var btnCancelar = document.getElementById('btnTecnicoIACancelar');
+  tecnicoIAOcupado = true;
+  document.getElementById('btnTecnicoIAIniciar').disabled = true;
+  btnCancelar.hidden = false;
+  try {
+    tecnicoIASesionPC = window.TecnicoIA.sesion.crearSesionPC({
+      cloud: window.Cloud,
+      desktop: window.Desktop,
+      motor: window.MotorTecnicoIA,
+      prompt: window.TecnicoIA.prompt,
+      proveedorIA: aiProvider === 'ollama' ? 'ollama' : 'nube',
+      askAI: function (prompt) {
+        aiBusy = true;
+        return askAI(prompt).then(
+          function (txt) { aiBusy = false; return txt; },
+          function (e) { aiBusy = false; throw e; });
+      },
+      alCambiar: function (info) {
+        estadoEl.textContent = info.mensaje || '';
+        if (info.fase === 'esperandoAprobacion') {
+          showToast('⏳ Propuesta enviada: apruébala en tu celular (Técnico IA).');
+        }
+      }
+    });
+    var resultado = await tecnicoIASesionPC.ejecutar({
+      problema: problema,
+      creadoPorNombre: technicianName(),
+      equipo: {}
+    });
+    estadoEl.textContent = resultado.motivoCierre === 'ya_quedo'
+      ? 'Listo ✓ La verificación muestra que quedó bien.'
+      : 'Sesión cerrada (' + resultado.motivoCierre + '). Revisa el historial abajo.';
+  } catch (e) {
+    estadoEl.textContent = 'No se pudo completar la sesión: ' +
+      (e && e.provider ? aiErrorText(e) : (e && e.message ? e.message : 'error desconocido')) +
+      ' No se ejecutó ningún arreglo sin tu aprobación.';
+  } finally {
+    tecnicoIAOcupado = false;
+    tecnicoIASesionPC = null;
+    btnCancelar.hidden = true;
+    document.getElementById('btnTecnicoIAIniciar').disabled = false;
+  }
+}
+
+document.getElementById('btnTecnicoIAIniciar').addEventListener('click', tecnicoIAIniciar);
+document.getElementById('btnTecnicoIACancelar').addEventListener('click', function () {
+  if (tecnicoIASesionPC) tecnicoIASesionPC.cancelar();
+  showToast('Cancelando la sesión… Si un arreglo ya está en curso, puede terminar de ejecutarse.');
+});
+document.getElementById('btnTecnicoIAVolver').addEventListener('click', function () { showVista('inicio'); });
+document.getElementById('tecnicoIALista').addEventListener('click', function (e) {
+  var aprobar = e.target.closest('[data-tia-aprobar]');
+  var rechazar = e.target.closest('[data-tia-rechazar]');
+  var detalle = e.target.closest('[data-tia-detalle]');
+  if (aprobar) tecnicoIADecidir(aprobar.getAttribute('data-tia-aprobar'), 'aprobada');
+  else if (rechazar) tecnicoIADecidir(rechazar.getAttribute('data-tia-rechazar'), 'rechazada');
+  else if (detalle) tecnicoIASeleccionar(detalle.getAttribute('data-tia-detalle'));
 });
 
 // ---------- Mantenimientos Preventivos (251) ----------
@@ -7746,6 +8147,7 @@ document.getElementById('btnGoAlfalab').addEventListener('click', function () { 
 document.getElementById('btnGoAcuse').addEventListener('click', function () { showVista('acuse'); });
 document.getElementById('btnGoCarta').addEventListener('click', function () { showVista('carta'); });
 document.getElementById('btnGoSolucionar').addEventListener('click', function () { showVista('solucionar'); });
+document.getElementById('btnGoTecnicoIA').addEventListener('click', function () { showVista('tecnicoIA'); });
 document.getElementById('btnGoRemoto').addEventListener('click', function () { showVista('remoto'); });
 // Pantalla remota (277): controles de la vista viewRemoto.
 document.getElementById('btnRemotoCompartir').addEventListener('click', function () { remotoIniciarCompartir(); });
@@ -9251,6 +9653,7 @@ var MODULOS = [
   { id: 'acuse', vista: 'acuse', btn: 'btnGoAcuse', view: 'viewAcuse', nombre: 'Acuse Sistemas' },
   { id: 'carta', vista: 'carta', btn: 'btnGoCarta', view: 'viewCarta', nombre: 'Carta Responsiva' },
   { id: 'solucionar', vista: 'solucionar', btn: 'btnGoSolucionar', view: 'viewSolucionar', nombre: 'Solucionar problemas' },
+  { id: 'tecnicoIA', vista: 'tecnicoIA', btn: 'btnGoTecnicoIA', view: 'viewTecnicoIA', nombre: 'Técnico IA' },
   { id: 'remoto', vista: 'remoto', btn: 'btnGoRemoto', view: 'viewRemoto', nombre: 'Ver pantalla remota' },
 ];
 var VISTA_MODULO = {};
@@ -9346,6 +9749,7 @@ function showVista(v) {
   document.getElementById('viewAcuse').hidden = v !== 'acuse';
   document.getElementById('viewCarta').hidden = v !== 'carta';
   document.getElementById('viewSolucionar').hidden = v !== 'solucionar';
+  document.getElementById('viewTecnicoIA').hidden = v !== 'tecnicoIA';
   document.getElementById('viewRemoto').hidden = v !== 'remoto';
   document.getElementById('viewUsuarios').hidden = v !== 'usuarios';
   document.getElementById('viewEquipo').hidden = v !== 'equipo';
@@ -9360,6 +9764,7 @@ function showVista(v) {
   if (v === 'acuse') { acusePrefillFecha(); renderAcuseList(); acuseSuscribir(); acuseReintentarPendientes(); }
   if (v === 'carta') { cartaPrefillFecha(); cartaAsignarFolio(); cartaEqRender(); renderCartaList(); cartaSuscribir(); cartaReintentarPendientes(); }
   if (v === 'solucionar') solAbrir();
+  if (v === 'tecnicoIA') tecnicoIAAbrir();
   if (v === 'remoto') remotoAbrir();
   document.querySelectorAll('#tabs .tab').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
   window.scrollTo(0, 0);
@@ -9707,6 +10112,7 @@ document.getElementById('btnPassSave').addEventListener('click', function () {
 });
 document.getElementById('btnLogout').addEventListener('click', function () {
   stopEquipo();
+  tecnicoIADesuscribir();
   if (cloudUnsub) { cloudUnsub(); cloudUnsub = null; }
   if (cloudDetectadosUnsub) { cloudDetectadosUnsub(); cloudDetectadosUnsub = null; }
   if (cloudMantUnsub) { cloudMantUnsub(); cloudMantUnsub = null; }

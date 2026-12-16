@@ -36,7 +36,8 @@ import {
   orderBy,
   limit,
   runTransaction,
-  serverTimestamp
+  serverTimestamp,
+  Timestamp
 } from 'firebase/firestore';
 
 let auth = null;
@@ -878,6 +879,161 @@ async function registrarConexionAnydesk(d) {
   return addDoc(collection(db, 'conexionesAnydesk'), Object.assign({}, d || {}, { fecha: serverTimestamp() }));
 }
 
+// Sesiones Técnico IA (285): la PC crea la sesión y propone UN
+// arreglo seguro; el celular del mismo analista (o el admin) aprueba
+// o rechaza; solo entonces la PC reclama y ejecuta. Las reglas
+// (firestore.rules, bloque sesionesTecnicoIA) imponen dueño/admin,
+// máquina de estados, propuesta inmutable y nonce.
+function tecnicoIaEquipoLimpio(equipo) {
+  const limpio = {};
+  const campos = ['machineId', 'hostname', 'serie', 'modelo', 'so', 'ip', 'plataforma'];
+  campos.forEach((campo) => {
+    const v = equipo && equipo[campo];
+    if (v !== undefined && v !== null && String(v) !== '') {
+      limpio[campo] = String(v).slice(0, 120);
+    }
+  });
+  return limpio;
+}
+
+async function crearSesionTecnicoIA(datos) {
+  const u = auth.currentUser;
+  if (!u) throw new Error('no-auth');
+  const ref = doc(collection(db, 'sesionesTecnicoIA'));
+  const expiraEnMs = datos && datos.expiraEnMs
+    ? datos.expiraEnMs : Date.now() + 15 * 60 * 1000;
+  await setDoc(ref, {
+    creadoPor: u.uid,
+    creadoPorNombre: String((datos && datos.creadoPorNombre) || u.email || '').slice(0, 120),
+    creadoEn: serverTimestamp(),
+    actualizadoEn: serverTimestamp(),
+    expiraEn: Timestamp.fromMillis(expiraEnMs),
+    origen: 'escritorio',
+    version: 1,
+    grupoId: String((datos && datos.grupoId) || ref.id).slice(0, 64),
+    problema: String((datos && datos.problema) || '').slice(0, 1000),
+    equipo: tecnicoIaEquipoLimpio(datos && datos.equipo),
+    estado: 'creada',
+    diagnostico: null,
+    propuesta: null,
+    aprobacion: null,
+    ejecucion: null,
+    cierre: null
+  });
+  return ref.id;
+}
+
+// Analista: solo las suyas (where creadoPor, sin orderBy para no
+// pedir índice compuesto; ordena el cliente). Admin: todas.
+function subscribeSesionesTecnicoIA(cb, uidOpcional) {
+  const q = uidOpcional
+    ? query(collection(db, 'sesionesTecnicoIA'),
+        where('creadoPor', '==', uidOpcional), limit(50))
+    : query(collection(db, 'sesionesTecnicoIA'),
+        orderBy('creadoEn', 'desc'), limit(50));
+  return onSnapshot(q,
+    (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))),
+    (err) => console.warn('[Cloud] Error en snapshot de sesiones Técnico IA:', err));
+}
+
+// La PC espera la aprobación escuchando su sesión.
+function subscribeSesionTecnicoIA(id, cb) {
+  return onSnapshot(doc(db, 'sesionesTecnicoIA', String(id)),
+    (s) => cb(s.exists() ? Object.assign({ id: s.id }, s.data()) : null),
+    (err) => console.warn('[Cloud] Error en snapshot de sesión Técnico IA:', err));
+}
+
+// Patch chico (diagnóstico, propuesta, cierre, resultado). Las
+// reglas acotan qué puede cambiar en cada estado; actualizadoEn
+// siempre va con hora del servidor.
+async function actualizarSesionTecnicoIA(id, patch) {
+  return updateDoc(doc(db, 'sesionesTecnicoIA', String(id)),
+    Object.assign({}, patch || {}, { actualizadoEn: serverTimestamp() }));
+}
+
+// Aprobar/rechazar desde el celular, en transacción: exige seguir
+// esperando aprobación y no haber vencido, y repite el nonce de la
+// propuesta (anti-TOCTOU: se aprueba exactamente lo propuesto).
+async function aprobarSesionTecnicoIA(id, decision, nota, nombre) {
+  const u = auth.currentUser;
+  if (!u) throw new Error('no-auth');
+  if (decision !== 'aprobada' && decision !== 'rechazada') {
+    throw new Error('decision-invalida');
+  }
+  const ref = doc(db, 'sesionesTecnicoIA', String(id));
+  await runTransaction(db, async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists()) throw new Error('sesion-no-existe');
+    const d = s.data();
+    if (d.estado !== 'esperandoAprobacion') throw new Error('ya-no-espera-aprobacion');
+    const expiraMs = d.expiraEn && d.expiraEn.toMillis ? d.expiraEn.toMillis() : 0;
+    if (!expiraMs || Date.now() >= expiraMs) throw new Error('sesion-vencida');
+    if (!d.propuesta || !d.propuesta.nonce) throw new Error('sin-propuesta');
+    tx.update(ref, {
+      estado: decision,
+      actualizadoEn: serverTimestamp(),
+      aprobacion: {
+        decision: decision,
+        porUid: u.uid,
+        porNombre: String(nombre || u.email || '').slice(0, 120),
+        en: Date.now(),
+        nonce: d.propuesta.nonce,
+        nota: String(nota || '').slice(0, 500)
+      }
+    });
+  });
+  return true;
+}
+
+// Reclamo de ejecución en la PC, en transacción: aprobada →
+// ejecutando con el mismo nonce y antes de vencer. Devuelve false
+// si otra ventana/PC ya reclamó o ya no aplica (no ejecutar nada).
+async function reclamarEjecucionTecnicoIA(id, nonce) {
+  const ref = doc(db, 'sesionesTecnicoIA', String(id));
+  let reclamada = false;
+  await runTransaction(db, async (tx) => {
+    const s = await tx.get(ref);
+    if (!s.exists()) return;
+    const d = s.data();
+    const expiraMs = d.expiraEn && d.expiraEn.toMillis ? d.expiraEn.toMillis() : 0;
+    if (d.estado !== 'aprobada' || !d.propuesta ||
+        d.propuesta.nonce !== nonce || !expiraMs || Date.now() >= expiraMs) {
+      return;
+    }
+    tx.update(ref, {
+      estado: 'ejecutando',
+      actualizadoEn: serverTimestamp(),
+      ejecucion: {
+        nonce: nonce, inicioEn: Date.now(), finEn: null, ok: null,
+        mensaje: '', detalle: '', error: ''
+      }
+    });
+    reclamada = true;
+  });
+  return reclamada;
+}
+
+// Auditoría append-only (subcolección eventos; ni el admin borra).
+async function registrarEventoTecnicoIA(id, tipo, detalle, nombre) {
+  const u = auth.currentUser;
+  if (!u) throw new Error('no-auth');
+  return addDoc(collection(db, 'sesionesTecnicoIA', String(id), 'eventos'), {
+    tipo: tipo,
+    actorUid: u.uid,
+    actorNombre: String(nombre || u.email || '').slice(0, 120),
+    en: serverTimestamp(),
+    detalle: String(detalle || '').slice(0, 1000)
+  });
+}
+
+function subscribeEventosTecnicoIA(id, cb) {
+  return onSnapshot(
+    query(collection(db, 'sesionesTecnicoIA', String(id), 'eventos'),
+      orderBy('en', 'asc'), limit(100)),
+    (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))),
+    (err) => console.warn('[Cloud] Error en snapshot de eventos Técnico IA:', err));
+}
+
 // Presencia: latido que dice "estoy en línea" (se escribe cada 2 minutos
 // mientras la app está abierta) y escucha en vivo de quién está conectado.
 async function heartbeat(nombre, rol) {
@@ -1061,6 +1217,14 @@ window.Cloud = {
   subscribeSesionRemota,
   subscribeSesionesRemotas,
   registrarConexionAnydesk,
+  crearSesionTecnicoIA,
+  subscribeSesionesTecnicoIA,
+  subscribeSesionTecnicoIA,
+  actualizarSesionTecnicoIA,
+  aprobarSesionTecnicoIA,
+  reclamarEjecucionTecnicoIA,
+  registrarEventoTecnicoIA,
+  subscribeEventosTecnicoIA,
   heartbeat,
   subscribePresence,
   clearPresence,
