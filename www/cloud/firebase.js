@@ -323,6 +323,29 @@ async function getDeepseekKey() {
 async function setDeepseekKey(key) {
   await setDoc(doc(db, 'config', 'ai'), { deepseekKey: key || '' }, { merge: true });
 }
+// Ollama en un servidor (2.5.34): mismo documento config/ai. El admin
+// elige el proveedor ('nube' = Gemini/DeepSeek como hasta ahora, u
+// 'ollama' = servidor propio en la red local o Tailscale) y guarda la
+// dirección del servidor y el modelo. Las reglas ya existentes de
+// config/ai cubren esto: lee cualquier usuario activo, escribe solo el
+// admin; no hizo falta cambiarlas.
+async function getAiProviderConfig() {
+  const snap = await getDoc(doc(db, 'config', 'ai'));
+  const d = snap.exists() ? (snap.data() || {}) : {};
+  return {
+    provider: d.provider === 'ollama' ? 'ollama' : 'nube',
+    ollamaUrl: d.ollamaUrl || '',
+    ollamaModel: d.ollamaModel || ''
+  };
+}
+async function setAiProviderConfig(cfg) {
+  cfg = cfg || {};
+  await setDoc(doc(db, 'config', 'ai'), {
+    provider: cfg.provider === 'ollama' ? 'ollama' : 'nube',
+    ollamaUrl: cfg.ollamaUrl || '',
+    ollamaModel: cfg.ollamaModel || ''
+  }, { merge: true });
+}
 
 // Módulos (2.5.29): el admin apaga/enciende cada sección en
 // config/modulos; todos los teléfonos leen el mismo documento. Se
@@ -988,6 +1011,8 @@ window.Cloud = {
   setAiKey,
   getDeepseekKey,
   setDeepseekKey,
+  getAiProviderConfig,
+  setAiProviderConfig,
   getModulos,
   setModulo,
   subscribeModulos,

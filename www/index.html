@@ -192,7 +192,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.33</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.34</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -440,7 +440,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.33</div>
+    <div class="line">Versión: 2.5.34</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -791,6 +791,21 @@
       <div class="field"><label>Clave de la API de DeepSeek</label><input id="fAiKeyDs" type="password" placeholder="Pega aquí tu clave de DeepSeek"></div>
       <div class="share-note" id="aiKeyDsStatus">Sin clave de DeepSeek guardada.</div>
       <div class="actions"><button class="btn-green" id="btnAiGuardarDs">Guardar clave</button><button class="btn-ghost" id="btnAiQuitarDs">Quitar clave</button></div>
+      <b>🖥️ Inteligencia artificial (Ollama en un servidor)</b>
+      <div class="share-note">Opción sin costo por uso: la IA corre en un servidor tuyo (una PC o servidor de la red local, o por Tailscale) y el teléfono y el escritorio le mandan las preguntas por la red. Si eliges Ollama y el servidor no responde, la app cae sola a Gemini/DeepSeek y te avisa en la respuesta, para que nunca te quedes sin ayuda.</div>
+      <div class="field"><label>¿Qué IA usa la app?</label><select id="fAiProvider"><option value="nube">Gemini / DeepSeek (como hasta ahora)</option><option value="ollama">Ollama en un servidor</option></select></div>
+      <div class="field"><label>Dirección del servidor Ollama</label><input id="fOllamaUrl" placeholder="http://192.168.1.50:11434"></div>
+      <div class="field"><label>Modelo</label><input id="fOllamaModel" placeholder="llama3.2"></div>
+      <div class="field"><label>Modelos instalados en el servidor</label><select id="fOllamaModelSel"><option value="">Pulsa «Probar conexión» para verlos</option></select></div>
+      <div class="share-note" id="ollamaStatus">Ollama no está elegido: la app usa Gemini/DeepSeek.</div>
+      <div class="actions"><button class="btn-ghost" id="btnOllamaProbar">Probar conexión</button><button class="btn-green" id="btnOllamaGuardar">Guardar</button></div>
+      <div class="share-note"><b>Cómo dejar el servidor listo (una sola vez):</b><br>
+      1. Instala Ollama en el servidor (ollama.com).<br>
+      2. Descarga un modelo: <b>ollama pull llama3.2</b> (o qwen2.5).<br>
+      3. Haz que escuche en la red y acepte la app: define <b>OLLAMA_HOST=0.0.0.0:11434</b> y <b>OLLAMA_ORIGINS=*</b> y reinicia Ollama.<br>
+      4. Abre el puerto 11434 solo en la red local (firewall del servidor).<br>
+      5. Aquí arriba escribe la dirección (ej. http://192.168.1.50:11434 o el nombre/IP de Tailscale), pulsa «Probar conexión», elige el modelo y guarda.</div>
+      <div class="share-note"><b>⚠️ Seguridad:</b> Ollama no pide contraseña: cualquiera que llegue al puerto puede usarlo. <b>No lo expongas a internet</b> (nada de abrir el puerto en el módem). Déjalo solo en la red local o accesible por Tailscale/VPN.</div>
     </div>
     <div class="panel">
       <b>🧩 Módulos</b>
@@ -1020,20 +1035,145 @@ var AI_MODEL = 'gemini-3.8-flash';
 var AI_MODEL_FALLBACK = 'gemini-flash-latest';
 var aiKey = '';
 var aiKeyDs = '';
+// Ollama en un servidor: proveedor elegido por el admin en
+// Usuarios y guardado en Firestore config/ai (provider/ollamaUrl/
+// ollamaModel). 'nube' = Gemini/DeepSeek como hasta ahora.
+var aiProvider = 'nube';
+var ollamaUrl = '';
+var ollamaModel = '';
 var aiBusy = false;
 var aiAnswers = {};
 async function loadAiKey() {
   if (!CLOUD_ENABLED || !cloudUser || !window.Cloud || !window.Cloud.getAiKey) return;
   try { aiKey = await window.Cloud.getAiKey() || ''; } catch (e) { aiKey = ''; }
   try { if (window.Cloud.getDeepseekKey) aiKeyDs = await window.Cloud.getDeepseekKey() || ''; } catch (e) { aiKeyDs = ''; }
+  try {
+    if (window.Cloud.getAiProviderConfig) {
+      var cfg = await window.Cloud.getAiProviderConfig();
+      aiProvider = cfg && cfg.provider === 'ollama' ? 'ollama' : 'nube';
+      ollamaUrl = (cfg && cfg.ollamaUrl) || '';
+      ollamaModel = (cfg && cfg.ollamaModel) || '';
+    }
+  } catch (e) { aiProvider = 'nube'; ollamaUrl = ''; ollamaModel = ''; }
+  refreshAiStatus();
 }
 function refreshAiStatus() {
   var el = document.getElementById('aiKeyStatus');
   if (el) el.textContent = aiKey ? 'Clave guardada ✓ — la IA ya funciona en todos los teléfonos.' : 'Sin clave guardada: la IA no funciona hasta que guardes una.';
   var elDs = document.getElementById('aiKeyDsStatus');
   if (elDs) elDs.textContent = aiKeyDs ? 'Clave de DeepSeek guardada ✓ — entra si Gemini falla.' : 'Sin clave de DeepSeek guardada.';
+  var selP = document.getElementById('fAiProvider');
+  if (selP) selP.value = aiProvider;
+  var inUrl = document.getElementById('fOllamaUrl');
+  if (inUrl && document.activeElement !== inUrl) inUrl.value = ollamaUrl;
+  var inModel = document.getElementById('fOllamaModel');
+  if (inModel && document.activeElement !== inModel) inModel.value = ollamaModel;
+  var elOl = document.getElementById('ollamaStatus');
+  if (elOl) elOl.textContent = aiProvider === 'ollama'
+    ? (ollamaUrl && ollamaModel
+        ? 'Ollama elegido ✓ — servidor ' + ollamaUrl + ', modelo ' + ollamaModel + '. Si no responde, cae a Gemini/DeepSeek y avisa.'
+        : 'Ollama elegido, pero falta la dirección o el modelo: mientras tanto la app usa Gemini/DeepSeek.')
+    : 'Ollama no está elegido: la app usa Gemini/DeepSeek.';
 }
+// ¿Hay alguna IA utilizable? (claves de nube u Ollama configurado)
+function aiDisponible() {
+  return !!(aiKey || aiKeyDs || (aiProvider === 'ollama' && ollamaUrl && ollamaModel));
+}
+// Dirección del servidor tal como la escribió el admin -> base limpia:
+// sin espacios, con http:// si no trae esquema y sin diagonal final.
+function normalizeOllamaUrl(u) {
+  u = String(u || '').trim();
+  if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) u = 'http://' + u;
+  return u.replace(/\/+$/, '');
+}
+// fetch con límite de tiempo (el servidor local puede tardar en
+// responder la primera vez que carga el modelo, pero no para siempre).
+async function fetchConTimeout(url, opts, ms) {
+  opts = opts || {};
+  if (typeof AbortController !== 'undefined') {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, ms);
+    opts.signal = ctrl.signal;
+    try { return await fetch(url, opts); } finally { clearTimeout(timer); }
+  }
+  return fetch(url, opts);
+}
+// Modelos instalados en el servidor (botón «Probar conexión»).
+async function ollamaListModels(url) {
+  var base = normalizeOllamaUrl(url);
+  if (!base) { var e0 = new Error('ollama-sin-url'); e0.provider = 'ollama'; throw e0; }
+  var res;
+  try {
+    res = await fetchConTimeout(base + '/api/tags', { method: 'GET' }, 8000);
+  } catch (e) {
+    var e1 = new Error('ollama-sin-respuesta'); e1.provider = 'ollama'; throw e1;
+  }
+  if (!res.ok) {
+    var e2 = new Error('ollama-http-' + res.status); e2.provider = 'ollama'; e2.status = res.status; throw e2;
+  }
+  var data = await res.json();
+  var models = (data && data.models) || [];
+  return models.map(function (m) { return m && (m.name || m.model); }).filter(Boolean);
+}
+// Pregunta al servidor Ollama (POST /api/chat, sin streaming). Si hay
+// foto se manda en base64: solo la entienden los modelos con visión;
+// si el modelo no la acepta, el error cae al respaldo de nube.
+async function askOllama(prompt, imageDataUrl) {
+  var base = normalizeOllamaUrl(ollamaUrl);
+  if (!base || !ollamaModel) { var e0 = new Error('ollama-sin-config'); e0.provider = 'ollama'; throw e0; }
+  var msg = { role: 'user', content: prompt };
+  if (imageDataUrl) {
+    var m = /^data:image\/[a-z]+;base64,(.*)$/.exec(imageDataUrl || '');
+    if (m) msg.images = [m[1]];
+  }
+  var res;
+  try {
+    res = await fetchConTimeout(base + '/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: ollamaModel, messages: [msg], stream: false, options: { temperature: 0.4, num_predict: 600 } })
+    }, 90000);
+  } catch (e) {
+    var e1 = new Error('ollama-sin-respuesta'); e1.provider = 'ollama'; throw e1;
+  }
+  if (!res.ok) {
+    var detalle = '';
+    try { var d = await res.json(); if (d && d.error) detalle = String(d.error); } catch (e3) {}
+    var e2 = new Error('ollama-http-' + res.status + (detalle ? ': ' + detalle : ''));
+    e2.provider = 'ollama'; e2.status = res.status; e2.apiMessage = detalle; throw e2;
+  }
+  var data = await res.json();
+  var txt = data && data.message && data.message.content;
+  txt = (txt || '').trim();
+  if (!txt) { var e4 = new Error('ollama-vacio'); e4.provider = 'ollama'; throw e4; }
+  return txt;
+}
+// Entrada única de la IA: si el admin eligió Ollama en un servidor, se
+// le pregunta a él primero; si no responde (apagado, fuera de la red,
+// modelo no instalado, tarda demasiado) se cae a Gemini/DeepSeek y la
+// respuesta lo dice claro al principio, para nunca quedar sin ayuda ni
+// duplicar respuestas. Sin Ollama elegido, todo sigue como hasta ahora.
 async function askAI(prompt, imageDataUrl, retry) {
+  if (aiProvider === 'ollama') {
+    if (ollamaUrl && ollamaModel) {
+      try {
+        return await askOllama(prompt, imageDataUrl);
+      } catch (eOl) {
+        if (!aiKey && !aiKeyDs) throw eOl;
+        var txtRespaldo = await askAINube(prompt, imageDataUrl, retry);
+        return '⚠️ El servidor Ollama no respondió; esta respuesta es de Gemini/DeepSeek de respaldo.\n\n' + txtRespaldo;
+      }
+    }
+    if (aiKey || aiKeyDs) {
+      var txtSinCfg = await askAINube(prompt, imageDataUrl, retry);
+      return '⚠️ Ollama está elegido pero falta su dirección o modelo (Usuarios → Inteligencia artificial); esta respuesta es de Gemini/DeepSeek.\n\n' + txtSinCfg;
+    }
+    var eCfg = new Error('ollama-sin-config'); eCfg.provider = 'ollama'; throw eCfg;
+  }
+  return askAINube(prompt, imageDataUrl, retry);
+}
+async function askAINube(prompt, imageDataUrl, retry) {
   if (!aiKey && !aiKeyDs) { var e0 = new Error('no-key'); throw e0; }
   if (!aiKey) return askDeepSeek(prompt, imageDataUrl, retry);
   var parts = [{ text: prompt }];
@@ -1056,7 +1196,7 @@ async function askAI(prompt, imageDataUrl, retry) {
       });
     } catch (e) {
       // La red falló (señal, Wi-Fi): se reintenta una vez antes de avisar.
-      if (!retry) { await new Promise(function (r) { setTimeout(r, 1500); }); return askAI(prompt, imageDataUrl, true); }
+      if (!retry) { await new Promise(function (r) { setTimeout(r, 1500); }); return askAINube(prompt, imageDataUrl, true); }
       throw e;
     }
     if (res.ok) {
@@ -1105,7 +1245,13 @@ async function askDeepSeek(prompt, imageDataUrl, retry) {
   return (txt || '').trim();
 }
 function aiErrorText(e) {
-  if (e && e.message === 'no-key') return 'Falta la clave de la IA. El administrador la pone en Usuarios → Inteligencia artificial.';
+  if (e && e.provider === 'ollama') {
+    if (e.message === 'ollama-sin-config' || e.message === 'ollama-sin-url') return 'Ollama está elegido pero falta la dirección del servidor o el modelo. El administrador lo pone en Usuarios → Inteligencia artificial.';
+    if (e.status === 404) return 'El servidor Ollama respondió, pero el modelo «' + ollamaModel + '» no está instalado ahí. Descárgalo en el servidor con: ollama pull ' + ollamaModel;
+    if (e.status) return 'El servidor Ollama respondió con error (código ' + e.status + ').' + (e.apiMessage ? ' ' + e.apiMessage : '');
+    return 'El servidor Ollama no respondió. Revisa que esté encendido, en la misma red (o por Tailscale) y escuchando en el puerto 11434.';
+  }
+  if (e && e.message === 'no-key') return 'Falta la clave de la IA. El administrador la pone en Usuarios → Inteligencia artificial (o elige Ollama en un servidor).';
   if (e && e.provider === 'deepseek') {
     if (e.status === 401) return 'La clave de DeepSeek no es válida. Revisa la clave en Usuarios → Inteligencia artificial.';
     if (e.status === 402) return 'La cuenta de DeepSeek no tiene saldo. Recarga en platform.deepseek.com.';
@@ -4512,7 +4658,8 @@ function solYo(texto) { solMensajes.push({ de: 'yo', texto: texto }); solRender(
 function solAbrir() {
   if (!solMensajes.length) solBot('Hola 👋 Cuéntame qué le pasa a la computadora con tus palabras: ¿está lenta, sin internet, no imprime o no abre un programa? También puedes tocar una sugerencia de abajo.');
 }
-// IA (Gemini primero, DeepSeek de respaldo, misma askAI de la app):
+// IA (misma askAI de la app: Ollama en servidor si el admin lo eligió,
+// si no Gemini primero y DeepSeek de respaldo):
 // ahora lleva la conversación: el prompt trae el HISTORIAL y el estado
 // actual (área, programa/impresora, último diagnóstico con sus
 // hallazgos reales, arreglos ya intentados) y la IA devuelve una
@@ -4546,7 +4693,7 @@ function solParsearRespuestaIA(res) {
   } catch (e) { return null; }
 }
 async function solConsultarIA(texto) {
-  if ((!aiKey && !aiKeyDs) || aiBusy) return null;
+  if (!aiDisponible() || aiBusy) return null;
   try {
     var res = await askAI(solPromptIA(texto));
     return solParsearRespuestaIA(res);
@@ -4951,7 +5098,7 @@ function solParsearDecisionVivo(res) {
   } catch (e) { return null; }
 }
 async function solConsultarIAVivo() {
-  if ((!aiKey && !aiKeyDs) || aiBusy) return null;
+  if (!aiDisponible() || aiBusy) return null;
   try {
     var res = await askAI(solPromptVivo());
     return solParsearDecisionVivo(res);
@@ -5092,7 +5239,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.33';
+  txt += 'Versión 2.5.34';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
@@ -9593,6 +9740,49 @@ document.getElementById('btnAiQuitarDs').addEventListener('click', function () {
     if (!ok) return;
     window.Cloud.setDeepseekKey('').then(function () { aiKeyDs = ''; refreshAiStatus(); }).catch(function () { showToast('No se pudo quitar la clave. Revisa tu conexión.'); });
   });
+});
+// Ollama en un servidor: probar conexión lista los modelos
+// instalados (GET /api/tags) para elegir uno; guardar deja la elección
+// compartida en Firestore config/ai (solo el admin ve este panel y las
+// reglas solo dejan escribir al admin).
+document.getElementById('btnOllamaProbar').addEventListener('click', function () {
+  var url = normalizeOllamaUrl(document.getElementById('fOllamaUrl').value);
+  var status = document.getElementById('ollamaStatus');
+  if (!url) { showToast('Escribe primero la dirección del servidor, ej. http://192.168.1.50:11434'); return; }
+  document.getElementById('fOllamaUrl').value = url;
+  if (status) status.textContent = 'Probando conexión con ' + url + '…';
+  ollamaListModels(url).then(function (models) {
+    var sel = document.getElementById('fOllamaModelSel');
+    if (sel) {
+      sel.innerHTML = models.length
+        ? models.map(function (n) { return '<option value="' + esc(n) + '">' + esc(n) + '</option>'; }).join('')
+        : '<option value="">Sin modelos instalados</option>';
+      if (models.length && models.indexOf(document.getElementById('fOllamaModel').value.trim()) === -1) {
+        document.getElementById('fOllamaModel').value = models[0];
+        sel.value = models[0];
+      }
+    }
+    if (status) status.textContent = models.length
+      ? 'Conexión ✓ — el servidor respondió. Modelos instalados: ' + models.join(', ') + '. Elige uno y pulsa Guardar.'
+      : 'Conexión ✓ — el servidor respondió, pero no tiene modelos. Descarga uno en el servidor: ollama pull llama3.2';
+  }).catch(function (e) {
+    if (status) status.textContent = 'No se pudo conectar con ' + url + '. Revisa que Ollama esté encendido en el servidor, escuchando en la red (OLLAMA_HOST=0.0.0.0:11434), con el puerto 11434 abierto solo en la red local y que este equipo esté en la misma red o en Tailscale.';
+  });
+});
+document.getElementById('fOllamaModelSel').addEventListener('change', function () {
+  if (this.value) document.getElementById('fOllamaModel').value = this.value;
+});
+document.getElementById('btnOllamaGuardar').addEventListener('click', function () {
+  var provider = document.getElementById('fAiProvider').value === 'ollama' ? 'ollama' : 'nube';
+  var url = normalizeOllamaUrl(document.getElementById('fOllamaUrl').value);
+  var model = document.getElementById('fOllamaModel').value.trim();
+  if (provider === 'ollama' && (!url || !model)) { showToast('Para usar Ollama escribe la dirección del servidor y el modelo (prueba la conexión primero).'); return; }
+  if (!window.Cloud || !window.Cloud.setAiProviderConfig) { showToast('Sin conexión a la nube.'); return; }
+  window.Cloud.setAiProviderConfig({ provider: provider, ollamaUrl: url, ollamaModel: model }).then(function () {
+    aiProvider = provider; ollamaUrl = url; ollamaModel = model;
+    refreshAiStatus();
+    showToast(provider === 'ollama' ? 'Guardado ✓ — la IA ahora pregunta al servidor Ollama en todos los equipos.' : 'Guardado ✓ — la IA vuelve a Gemini/DeepSeek en todos los equipos.');
+  }).catch(function () { showToast('No se pudo guardar. Revisa tu conexión.'); });
 });
 // (279) Módulos: interruptor por módulo (solo admin; el panel solo
 // se renderiza para el admin en renderModulosPanel).
