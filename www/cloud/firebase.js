@@ -348,6 +348,29 @@ async function setAiProviderConfig(cfg) {
   }, { merge: true });
 }
 
+// Tickets Invgate (2.5.36): documento propio config/invgate con el
+// mismo patrón que config/ai (lee cualquier usuario activo, escribe
+// solo el admin, nadie borra: quitar el token = escribir ''). El
+// token llega a los dispositivos del equipo igual que las claves de
+// IA: debe ser un token dedicado de Invgate, y la UI lo avisa.
+async function getInvgateConfig() {
+  const snap = await getDoc(doc(db, 'config', 'invgate'));
+  const d = snap.exists() ? (snap.data() || {}) : {};
+  return {
+    instancia: d.instancia || 'lapi-it.sd.cloud.invgate.net',
+    usuario: d.usuario || 'api',
+    token: d.token || ''
+  };
+}
+async function setInvgateConfig(cfg) {
+  cfg = cfg || {};
+  await setDoc(doc(db, 'config', 'invgate'), {
+    instancia: String(cfg.instancia || 'lapi-it.sd.cloud.invgate.net').slice(0, 120),
+    usuario: String(cfg.usuario || 'api').slice(0, 60),
+    token: String(cfg.token || '').slice(0, 500)
+  }, { merge: true });
+}
+
 // Módulos (2.5.29): el admin apaga/enciende cada sección en
 // config/modulos; todos los teléfonos leen el mismo documento. Se
 // guarda un mapa {preparar: true, rec: false, ...}; lo que no está
@@ -896,6 +919,27 @@ function tecnicoIaEquipoLimpio(equipo) {
   return limpio;
 }
 
+// Snapshot del ticket Invgate vinculado (2.5.36): nace con la sesión
+// y es inmutable (baseInmutable en reglas). Solo estos campos, con
+// tipos/tamaños acotados; sin ticket -> null (sesiones 2.5.35 y
+// sesiones sin vínculo siguen igual, pero el campo siempre va).
+function tecnicoIaInvgateLimpio(invgate) {
+  if (!invgate || typeof invgate !== 'object') return null;
+  const ticketId = Number(invgate.ticketId);
+  if (!Number.isInteger(ticketId) || ticketId <= 0) return null;
+  const enteroONulo = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)))
+    ? null : Math.trunc(Number(v));
+  return {
+    ticketId: ticketId,
+    prettyId: String(invgate.prettyId || ('#' + ticketId)).slice(0, 32),
+    titulo: String(invgate.titulo || '').slice(0, 300),
+    solicitante: String(invgate.solicitante || '').slice(0, 120),
+    estadoId: enteroONulo(invgate.estadoId),
+    prioridad: enteroONulo(invgate.prioridad),
+    vinculadoEn: enteroONulo(invgate.vinculadoEn) || Date.now()
+  };
+}
+
 async function crearSesionTecnicoIA(datos) {
   const u = auth.currentUser;
   if (!u) throw new Error('no-auth');
@@ -913,6 +957,7 @@ async function crearSesionTecnicoIA(datos) {
     grupoId: String((datos && datos.grupoId) || ref.id).slice(0, 64),
     problema: String((datos && datos.problema) || '').slice(0, 1000),
     equipo: tecnicoIaEquipoLimpio(datos && datos.equipo),
+    invgate: tecnicoIaInvgateLimpio(datos && datos.invgate),
     estado: 'creada',
     diagnostico: null,
     propuesta: null,
@@ -1169,6 +1214,8 @@ window.Cloud = {
   setDeepseekKey,
   getAiProviderConfig,
   setAiProviderConfig,
+  getInvgateConfig,
+  setInvgateConfig,
   getModulos,
   setModulo,
   subscribeModulos,

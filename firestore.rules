@@ -150,6 +150,17 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Tickets Invgate (2.5.36): instancia + usuario API + token que
+    // guarda el admin una vez; lo leen los usuarios activos para
+    // llamar a la API desde sus equipos (mismo patrón y misma
+    // exposición que config/ai: debe ser un token dedicado).
+    // Quitar el token = escribir '' (nadie borra el documento).
+    match /config/invgate {
+      allow read: if isActive();
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
     // Mantenimientos preventivos (2.5.0): órdenes de servicio con folio.
     // Un usuario normal solo ve los suyos (tecnicoUid propio); el admin
     // ve todos. La lectura por id es pública para que la página de firma
@@ -330,7 +341,40 @@ service cloud.firestore {
           && request.resource.data.version == resource.data.version
           && request.resource.data.grupoId == resource.data.grupoId
           && request.resource.data.problema == resource.data.problema
-          && request.resource.data.equipo == resource.data.equipo;
+          && request.resource.data.equipo == resource.data.equipo
+          && invgateInmutable();
+      }
+      // Snapshot Invgate (2.5.36): nace con la sesión y no cambia.
+      // Las sesiones de 2.5.35 no traen el campo: siguen actualizables
+      // solo si tampoco aparece de golpe en el update.
+      function invgateInmutable() {
+        return (!('invgate' in resource.data)
+            && !('invgate' in request.resource.data))
+          || (('invgate' in resource.data)
+            && ('invgate' in request.resource.data)
+            && request.resource.data.invgate == resource.data.invgate);
+      }
+      // null (sin ticket) o mapa cerrado con tipos/tamaños acotados.
+      function invgateValido() {
+        return !('invgate' in request.resource.data)
+          || request.resource.data.invgate == null
+          || (request.resource.data.invgate is map
+            && request.resource.data.invgate.keys().hasOnly([
+                 'ticketId', 'prettyId', 'titulo', 'solicitante',
+                 'estadoId', 'prioridad', 'vinculadoEn'])
+            && request.resource.data.invgate.ticketId is int
+            && request.resource.data.invgate.ticketId > 0
+            && request.resource.data.invgate.prettyId is string
+            && request.resource.data.invgate.prettyId.size() <= 32
+            && request.resource.data.invgate.titulo is string
+            && request.resource.data.invgate.titulo.size() <= 300
+            && request.resource.data.invgate.solicitante is string
+            && request.resource.data.invgate.solicitante.size() <= 120
+            && (request.resource.data.invgate.estadoId == null
+                || request.resource.data.invgate.estadoId is int)
+            && (request.resource.data.invgate.prioridad == null
+                || request.resource.data.invgate.prioridad is int)
+            && request.resource.data.invgate.vinculadoEn is int);
       }
       function nonceOk(campo) {
         return resource.data.propuesta is map
@@ -344,7 +388,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
              'creadoPor', 'creadoPorNombre', 'creadoEn', 'actualizadoEn',
              'expiraEn', 'origen', 'version', 'grupoId', 'problema',
-             'equipo', 'estado', 'diagnostico', 'propuesta',
+             'equipo', 'invgate', 'estado', 'diagnostico', 'propuesta',
              'aprobacion', 'ejecucion', 'cierre'])
         && request.resource.data.creadoPor == request.auth.uid
         && request.resource.data.creadoPorNombre is string
@@ -362,6 +406,7 @@ service cloud.firestore {
         && request.resource.data.problema.size() > 0
         && request.resource.data.problema.size() <= 1000
         && request.resource.data.equipo is map
+        && invgateValido()
         && request.resource.data.estado == 'creada'
         && request.resource.data.diagnostico == null
         && request.resource.data.propuesta == null
@@ -481,7 +526,10 @@ service cloud.firestore {
           && request.resource.data.tipo in ['creada', 'diagnostico',
                'propuesta', 'aprobada', 'rechazada', 'ejecutando',
                'terminada', 'errorEjecucion', 'sinArreglo', 'error',
-               'cancelada', 'expirada']
+               'cancelada', 'expirada',
+               'invgate_lo_reviso', 'invgate_nota', 'invgate_solucion',
+               'invgate_confirmacion', 'invgate_confirmado_analista',
+               'invgate_error']
           && request.resource.data.actorUid == request.auth.uid
           && request.resource.data.actorNombre is string
           && request.resource.data.actorNombre.size() <= 120

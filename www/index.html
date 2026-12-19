@@ -18,6 +18,7 @@
 <script src="tecnico-ia/bucle.js"></script>
 <script src="tecnico-ia/prompt-ia.js"></script>
 <script src="tecnico-ia/sesion-tecnico-ia.js"></script>
+<script src="invgate/invgate-cliente.js"></script>
 <script src="ocr/tesseract.min.js"></script>
 <style>
   * { box-sizing: border-box; }
@@ -197,7 +198,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.35</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.36</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -286,6 +287,7 @@
       <button class="menu-btn green" id="btnGoCarta"><span class="ic">📑</span><span>Carta Responsiva<small>resguardo de equipo de cómputo</small></span></button>
       <button class="menu-btn dark" id="btnGoSolucionar"><span class="ic">🛠️</span><span>Solucionar problemas<small>chat de ayuda para la PC</small></span></button>
       <button class="menu-btn green" id="btnGoTecnicoIA"><span class="ic">🤖</span><span>Técnico IA<small id="tecnicoIASmall">diagnostica la PC, apruebas en el celular</small></span></button>
+      <button class="menu-btn dark" id="btnGoInvgate"><span class="ic">🎫</span><span>Tickets Invgate<small id="invgateSmall">seguimiento de tickets vinculados</small></span></button>
       <button class="menu-btn dark" id="btnGoRemoto"><span class="ic">👁️</span><span>Ver pantalla remota<small>solo ver, sin controlar</small></span></button>
     </div>
   </div>
@@ -446,7 +448,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.35</div>
+    <div class="line">Versión: 2.5.36</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -766,6 +768,10 @@
         <input id="tecnicoIAProblema" type="text" placeholder="Escribe el problema… (ej. está lenta, no imprime)" maxlength="1000" style="flex:1">
         <button class="btn-green" id="btnTecnicoIAIniciar">🔍 Diagnosticar esta PC</button>
       </div>
+      <div class="row">
+        <input id="tecnicoIATicket" type="text" inputmode="numeric" placeholder="N.º de ticket Invgate (opcional, ej. 6358)" maxlength="12" style="flex:1">
+      </div>
+      <div class="share-note">Si escribes el número, la sesión queda vinculada a ese ticket y desde su detalle podrás publicar «lo reviso», notas y la solución en Invgate (siempre con tu confirmación, nada automático).</div>
       <div class="share-note" id="tecnicoIAEstado"></div>
       <div class="actions">
         <button class="btn-danger" id="btnTecnicoIACancelar" hidden>Cancelar sesión</button>
@@ -780,6 +786,28 @@
         <button class="btn-ghost" id="btnTecnicoIAVolver">← Volver a Inicio</button>
       </div>
     </div>
+  </div>
+  <div id="viewInvgate" hidden>
+    <div class="card">
+      <b>🎫 Tickets Invgate</b>
+      <div class="share-note" id="invgateNota">Seguimiento de las sesiones Técnico IA vinculadas a un ticket. Publicar en Invgate siempre pide tu confirmación: nada se manda solo.</div>
+    </div>
+    <div class="panel">
+      <b>Tu correo en Invgate</b>
+      <div class="share-note">Se guarda solo en este dispositivo y sirve para publicar con tu nombre (autor del comentario) y para listar tus tickets.</div>
+      <div class="row" style="margin-top:10px"><input id="invgateCorreo" type="email" placeholder="tu.correo@empresa.com" style="flex:1"><button class="btn-dark" id="btnInvgateCorreoGuardar">Guardar</button></div>
+    </div>
+    <div class="panel">
+      <b>Sesiones con ticket vinculado</b>
+      <div id="invgateLista"><div class="empty">Cargando…</div></div>
+    </div>
+    <div class="panel">
+      <b>Mis tickets en Invgate</b>
+      <div class="share-note">Tickets abiertos asignados a tu correo, leídos en vivo de Invgate.</div>
+      <div class="actions"><button class="btn-ghost" id="btnInvgateMisTickets">🔄 Consultar mis tickets</button></div>
+      <div id="invgateMisTickets"></div>
+    </div>
+    <div class="actions"><button class="btn-ghost" id="btnInvgateVolver">← Volver a Inicio</button></div>
   </div>
   <div id="viewRemoto" hidden>
     <div class="card">
@@ -839,6 +867,16 @@
       4. Abre el puerto 11434 solo en la red local (firewall del servidor).<br>
       5. Aquí arriba escribe la dirección (ej. http://192.168.1.50:11434 o el nombre/IP de Tailscale), pulsa «Probar conexión», elige el modelo y guarda.</div>
       <div class="share-note"><b>⚠️ Seguridad:</b> Ollama no pide contraseña: cualquiera que llegue al puerto puede usarlo. <b>No lo expongas a internet</b> (nada de abrir el puerto en el módem). Déjalo solo en la red local o accesible por Tailscale/VPN.</div>
+    </div>
+    <div class="panel">
+      <b>🎫 Tickets Invgate</b>
+      <div class="share-note">Conecta Checklist con Invgate Service Desk: vincular tickets a las sesiones Técnico IA, publicar «lo reviso», notas internas y la solución, y consultar si el usuario confirmó. El token se crea en Invgate en <b>Configuración → Integraciones → API</b> (pídelo a quien administre Invgate) y se pega aquí; nunca lo mandes por chat.</div>
+      <div class="field"><label>Instancia de Invgate</label><input id="fInvgateInstancia" placeholder="lapi-it.sd.cloud.invgate.net"></div>
+      <div class="field"><label>Usuario API</label><input id="fInvgateUsuario" placeholder="api"></div>
+      <div class="field"><label>Token de la API</label><input id="fInvgateToken" type="password" placeholder="Pega aquí el token (vacío = conservar el actual)"></div>
+      <div class="share-note" id="invgateStatus">Sin token guardado: Invgate está apagado hasta que guardes un token.</div>
+      <div class="actions"><button class="btn-ghost" id="btnInvgateProbar">Probar conexión</button><button class="btn-green" id="btnInvgateGuardar">Guardar</button><button class="btn-ghost" id="btnInvgateQuitar">Quitar token</button></div>
+      <div class="share-note"><b>⚠️ Aviso honesto:</b> igual que las claves de IA, el token guardado llega a los dispositivos del equipo (teléfonos y PCs con sesión iniciada) para poder llamar a Invgate. Usa un <b>token dedicado</b> para Checklist, no el de otra integración, y revócalo en Invgate si un equipo se pierde. Tras guardar, el token nunca se vuelve a mostrar completo aquí.</div>
     </div>
     <div class="panel">
       <b>🧩 Módulos</b>
@@ -2206,6 +2244,8 @@ async function renderUsuarios() {
     }
     loadAiKey().then(refreshAiStatus);
     refreshAiStatus();
+    loadInvgateConfig().then(refreshInvgateStatus);
+    refreshInvgateStatus();
     loadModulos();
     box.innerHTML = users.map(function (u) {
       var locked = !!(locks[u.uid] && locks[u.uid].locked);
@@ -2408,6 +2448,7 @@ async function onAuthChanged(user) {
     }
     // (285) Técnico IA: analista solo sus sesiones, admin todas.
     tecnicoIASuscribir();
+    loadInvgateConfig();
     loadModulos();
     startEquipo();
     render();
@@ -5275,7 +5316,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.35';
+  txt += 'Versión 2.5.36';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
@@ -6018,8 +6059,11 @@ function tecnicoIASuscribir() {
         s, cloudUser ? cloudUser.uid : null, cloudRole === 'admin');
     });
     tecnicoIAActualizarTarjeta();
+    invgateActualizarTarjeta();
     var vista = document.getElementById('viewTecnicoIA');
     if (vista && !vista.hidden) tecnicoIARenderLista();
+    var vistaInv = document.getElementById('viewInvgate');
+    if (vistaInv && !vistaInv.hidden) invgateRenderSeguimiento();
   }, cloudRole === 'admin' ? null : (cloudUser ? cloudUser.uid : null));
 }
 function tecnicoIADesuscribir() {
@@ -6027,6 +6071,7 @@ function tecnicoIADesuscribir() {
   if (tecnicoIAEventosUnsub) { tecnicoIAEventosUnsub(); tecnicoIAEventosUnsub = null; }
   tecnicoIASesiones = [];
   tecnicoIASeleccionada = null;
+  invgateEventosCache = {}; invgateRefrescos = {};
 }
 function tecnicoIAActualizarTarjeta() {
   var small = document.getElementById('tecnicoIASmall');
@@ -6089,7 +6134,7 @@ function tecnicoIASesionHtml(s) {
     esc(etiqueta) + '</span> <span class="share-note">' + esc(tecnicoIAFecha(s.creadoEn)) +
     (cloudRole === 'admin' && s.creadoPorNombre ? ' · ' + esc(s.creadoPorNombre) : '') +
     '</span></div>' +
-    '<div>' + esc(s.problema || '') + '</div>';
+    '<div>' + esc(s.problema || '') + '</div>' + invgateTicketHtml(s);
   if (s.estado === 'esperandoAprobacion') {
     html += tecnicoIAPropuestaHtml(s);
     var restante = mod ? mod.tiempoRestanteMs(s) : null;
@@ -6153,6 +6198,7 @@ function tecnicoIARenderDetalle(s, eventos) {
   var box = document.getElementById('tecnicoIADetalle');
   if (!box) return;
   if (!s) { box.innerHTML = ''; return; }
+  if (eventos && eventos.length) invgateEventosCache[s.id] = eventos;
   var html = '<div class="panel" style="box-shadow:none;border:1px solid #e3e8df">' +
     '<b>Detalle de la sesión</b>' +
     '<div class="share-note">Problema: ' + esc(s.problema || '') + '</div>';
@@ -6169,6 +6215,7 @@ function tecnicoIARenderDetalle(s, eventos) {
     }
   }
   html += tecnicoIAPropuestaHtml(s);
+  html += invgateDetalleHtml(s, eventos);
   if (s.aprobacion) {
     html += '<div class="share-note">' +
       (s.aprobacion.decision === 'aprobada' ? 'Aprobado' : 'Rechazado') +
@@ -6249,12 +6296,15 @@ async function tecnicoIAIniciar() {
   }
   var problema = document.getElementById('tecnicoIAProblema').value.trim();
   if (!problema) { showToast('Escribe primero qué le pasa a la PC.'); return; }
+  var ticketTexto = document.getElementById('tecnicoIATicket').value.trim();
   var estadoEl = document.getElementById('tecnicoIAEstado');
   var btnCancelar = document.getElementById('btnTecnicoIACancelar');
   tecnicoIAOcupado = true;
   document.getElementById('btnTecnicoIAIniciar').disabled = true;
   btnCancelar.hidden = false;
   try {
+    var vinculo = await invgateSnapshotParaSesion(ticketTexto);
+    if (vinculo.aviso) estadoEl.textContent = vinculo.aviso;
     tecnicoIASesionPC = window.TecnicoIA.sesion.crearSesionPC({
       cloud: window.Cloud,
       desktop: window.Desktop,
@@ -6277,8 +6327,10 @@ async function tecnicoIAIniciar() {
     var resultado = await tecnicoIASesionPC.ejecutar({
       problema: problema,
       creadoPorNombre: technicianName(),
-      equipo: {}
+      equipo: {},
+      invgate: vinculo.snapshot
     });
+    if (vinculo.aviso) showToast(vinculo.aviso);
     estadoEl.textContent = resultado.motivoCierre === 'ya_quedo'
       ? 'Listo ✓ La verificación muestra que quedó bien.'
       : 'Sesión cerrada (' + resultado.motivoCierre + '). Revisa el historial abajo.';
@@ -6308,6 +6360,518 @@ document.getElementById('tecnicoIALista').addEventListener('click', function (e)
   else if (rechazar) tecnicoIADecidir(rechazar.getAttribute('data-tia-rechazar'), 'rechazada');
   else if (detalle) tecnicoIASeleccionar(detalle.getAttribute('data-tia-detalle'));
 });
+
+// =====================================================================
+// Tickets Invgate (286) — seguimiento del ticket vinculado a la
+// sesión Técnico IA. El cliente puro vive en
+// www/invgate/invgate-cliente.js (window.InvgateCliente); aquí solo
+// el pegamento: config (config/invgate vía Cloud), transporte
+// (escritorio IPC nativo / celular CapacitorHttp / respaldo fetch),
+// acciones con confirmación y texto editable, idempotencia por
+// eventos de auditoría y vista de seguimiento.
+// Nada se publica solo: cada acción pide confirmación. La
+// aceptación del usuario nunca se falsifica: se consulta/detecta.
+// Sin token, todo degrada con explicación y Técnico IA sigue igual.
+// =====================================================================
+var invgateConfig = { instancia: 'lapi-it.sd.cloud.invgate.net', usuario: 'api', token: '' };
+var invgateEstadosCache = null;
+var invgateEventosCache = {};   // sesionId -> eventos (auditoría)
+var invgateEventosCargando = {};
+var invgateRefrescos = {};      // sesionId -> {ticket, confirmacion}
+var invgateMisTicketsCache = null;
+var invgateOcupado = false;
+var INVGATE_CORREO_KEY = 'checklist-invgate-correo-v1';
+var INVGATE_AUTOR_KEY = 'checklist-invgate-autor-v1';
+
+function invgateMod() { return window.InvgateCliente || null; }
+function invgateUiActiva() {
+  return !!invgateMod() && (typeof moduloActivo !== 'function' || moduloActivo('invgate'));
+}
+function invgateErrorTexto(e) {
+  return (e && e.message) ? e.message
+    : 'No se pudo completar la operación en Invgate. Revisa tu conexión e inténtalo de nuevo.';
+}
+
+/* Transporte: escritorio por IPC (el main hace HTTPS, sin CORS y
+ * con lista cerrada de endpoints); celular por CapacitorHttp
+ * (nativo, sin CORS); respaldo fetch con aviso claro si CORS
+ * bloquea. El token solo viaja en el header Authorization. */
+function invgateTransporte(peticion) {
+  if (window.Desktop && typeof window.Desktop.invgatePeticion === 'function') {
+    return window.Desktop.invgatePeticion({
+      metodo: peticion.metodo, ruta: peticion.ruta,
+      instancia: invgateConfig.instancia, usuario: invgateConfig.usuario,
+      token: invgateConfig.token, query: peticion.query, form: peticion.form,
+      timeoutMs: peticion.timeoutMs
+    }).then(function (resp) {
+      if (resp && resp.errorCodigo) {
+        var e = new Error(resp.errorMensaje || 'No se pudo llamar a Invgate.');
+        e.codigo = resp.errorCodigo;
+        throw e;
+      }
+      return resp;
+    });
+  }
+  var P = window.Capacitor && window.Capacitor.Plugins;
+  var nativo = window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' &&
+    window.Capacitor.isNativePlatform();
+  if (nativo && P && P.CapacitorHttp && typeof P.CapacitorHttp.request === 'function') {
+    return P.CapacitorHttp.request({
+      url: peticion.url, method: peticion.metodo, headers: peticion.cabeceras,
+      data: peticion.cuerpo || undefined,
+      connectTimeout: peticion.timeoutMs, readTimeout: peticion.timeoutMs
+    }).then(function (resp) {
+      return { status: resp && resp.status, cuerpo: resp && resp.data };
+    }).catch(function (e) {
+      var err = new Error('No se pudo llegar a Invgate desde el celular.');
+      err.codigo = (e && /timeout/i.test(String(e.message || ''))) ? 'timeout' : 'red';
+      throw err;
+    });
+  }
+  return fetchConTimeout(peticion.url, {
+    method: peticion.metodo, headers: peticion.cabeceras, body: peticion.cuerpo || undefined
+  }, peticion.timeoutMs).then(function (resp) {
+    return resp.text().then(function (txt) { return { status: resp.status, cuerpo: txt }; });
+  }).catch(function (e) {
+    var err = new Error('Llamada a Invgate bloqueada o sin red.');
+    err.codigo = (e && e.name === 'AbortError') ? 'timeout' : 'cors';
+    throw err;
+  });
+}
+function invgateCliente(cfg) {
+  var mod = invgateMod();
+  if (!mod) return null;
+  cfg = cfg || invgateConfig;
+  return mod.crearCliente({ instancia: cfg.instancia, usuario: cfg.usuario,
+    token: cfg.token, transporte: invgateTransporte });
+}
+
+async function loadInvgateConfig() {
+  if (!CLOUD_ENABLED || !cloudUser || !window.Cloud || !window.Cloud.getInvgateConfig) return;
+  try {
+    var cfg = await window.Cloud.getInvgateConfig();
+    if (cfg) invgateConfig = { instancia: cfg.instancia || invgateConfig.instancia,
+      usuario: cfg.usuario || 'api', token: cfg.token || '' };
+  } catch (e) { /* sin conexión: queda lo último conocido */ }
+  refreshInvgateStatus();
+}
+function refreshInvgateStatus() {
+  var mod = invgateMod();
+  var el = document.getElementById('invgateStatus');
+  if (el && mod) el.textContent = mod.estadoTokenTexto(invgateConfig);
+  var inInst = document.getElementById('fInvgateInstancia');
+  if (inInst && document.activeElement !== inInst) inInst.value = invgateConfig.instancia;
+  var inUsu = document.getElementById('fInvgateUsuario');
+  if (inUsu && document.activeElement !== inUsu) inUsu.value = invgateConfig.usuario;
+  var inTok = document.getElementById('fInvgateToken');
+  if (inTok) inTok.value = ''; // el token guardado nunca se muestra
+}
+
+/* Catálogo de estados en vivo (no se hardcodean ids); best-effort. */
+async function invgateEstados(cliente) {
+  if (invgateEstadosCache) return invgateEstadosCache;
+  try {
+    invgateEstadosCache = await cliente.obtenerEstados();
+  } catch (e) { invgateEstadosCache = {}; }
+  return invgateEstadosCache;
+}
+
+/* Al iniciar la sesión en PC: si hay número y token, trae el ticket
+ * y guarda snapshot; si la API falla o no hay token, la sesión se
+ * crea igual con solo el número y aviso. */
+async function invgateSnapshotParaSesion(ticketTexto) {
+  var mod = invgateMod();
+  var texto = String(ticketTexto || '').trim();
+  if (!texto || !mod || !invgateUiActiva()) return { snapshot: null, aviso: '' };
+  var id = mod.parsearTicketId(texto);
+  if (!id) {
+    return { snapshot: null,
+      aviso: 'El número de ticket Invgate no es válido (solo dígitos): la sesión se crea sin vínculo.' };
+  }
+  if (!invgateConfig.token) {
+    return { snapshot: mod.snapshotSoloNumero(id),
+      aviso: 'Ticket #' + id + ' vinculado solo con el número: Invgate no tiene token configurado (Usuarios → Tickets Invgate).' };
+  }
+  try {
+    var cliente = invgateCliente();
+    var estados = await invgateEstados(cliente);
+    var ticket = await cliente.obtenerTicket(id, estados);
+    if (ticket.solicitanteId) {
+      try {
+        var u = await cliente.obtenerUsuario(ticket.solicitanteId);
+        if (u && u.nombre) ticket.solicitante = u.nombre;
+      } catch (e) { /* nombre best-effort */ }
+    }
+    return { snapshot: mod.snapshotDesdeTicket(ticket), aviso: '' };
+  } catch (e) {
+    return { snapshot: mod.snapshotSoloNumero(id),
+      aviso: 'No se pudo consultar el ticket #' + id + ' en Invgate (' + invgateErrorTexto(e) +
+        ') La sesión se crea igual, vinculada solo con el número.' };
+  }
+}
+
+function invgateTicketHtml(s) {
+  if (!s || !s.invgate || !invgateUiActiva()) return '';
+  var inv = s.invgate;
+  var mod = invgateMod();
+  var partes = ['🎫 Ticket Invgate <b>' + esc(inv.prettyId || ('#' + inv.ticketId)) + '</b>'];
+  if (inv.titulo) partes.push(esc(inv.titulo));
+  if (inv.solicitante) partes.push('Solicitante: ' + esc(inv.solicitante));
+  var html = '<div class="share-note">' + partes.join(' · ') + '</div>';
+  /* Enlace a la instancia (la URL directa al ticket no está
+   * confirmada públicamente: no se inventa el patrón; se muestra
+   * el número para buscarlo). Verificar con la URL real. */
+  html += '<div class="share-note"><a href="' + esc(mod.urlWebTicket(invgateConfig.instancia)) +
+    '" target="_blank" rel="noopener">Abrir Invgate</a> y busca el ticket ' +
+    esc(inv.prettyId || ('#' + inv.ticketId)) + '.</div>';
+  return html;
+}
+
+function invgateCorreoLocal() {
+  try { return localStorage.getItem(INVGATE_CORREO_KEY) || ''; } catch (e) { return ''; }
+}
+function invgateGuardarCorreo(correo) {
+  try { localStorage.setItem(INVGATE_CORREO_KEY, correo); } catch (e) { /* sin almacenamiento */ }
+}
+/* author_id: correo local por dispositivo resuelto con user.by y
+ * cacheado; si falta, se pide antes de publicar. */
+async function invgateAsegurarAutor(cliente) {
+  var correo = invgateCorreoLocal();
+  var input = document.getElementById('invgateCorreoDetalle');
+  if (input && input.value.trim()) correo = input.value.trim();
+  if (!correo || correo.indexOf('@') === -1) {
+    var pedido = await showPrompt('Tu correo en Invgate (para publicar con tu nombre):');
+    if (pedido === null) return null;
+    correo = String(pedido).trim();
+    if (!correo || correo.indexOf('@') === -1) {
+      showToast('Escribe un correo válido de Invgate para poder publicar.');
+      return null;
+    }
+  }
+  invgateGuardarCorreo(correo);
+  try {
+    var cache = JSON.parse(localStorage.getItem(INVGATE_AUTOR_KEY) || 'null');
+    if (cache && cache.email === correo && cache.id) return cache;
+  } catch (e) { /* caché corrupta: se resuelve de nuevo */ }
+  var autor = await cliente.resolverAutor(correo);
+  try { localStorage.setItem(INVGATE_AUTOR_KEY, JSON.stringify(autor)); } catch (e) { /* sin almacenamiento */ }
+  return autor;
+}
+
+function invgateObtenerEventos(sesionId) {
+  if (invgateEventosCache[sesionId]) return Promise.resolve(invgateEventosCache[sesionId]);
+  if (!window.Cloud || !window.Cloud.subscribeEventosTecnicoIA) return Promise.resolve([]);
+  return new Promise(function (resolve) {
+    var listo = false;
+    var unsub = window.Cloud.subscribeEventosTecnicoIA(sesionId, function (eventos) {
+      invgateEventosCache[sesionId] = eventos || [];
+      if (!listo) { listo = true; if (unsub) unsub(); resolve(invgateEventosCache[sesionId]); }
+    });
+    setTimeout(function () { if (!listo) { listo = true; if (unsub) unsub(); resolve([]); } }, 4000);
+  });
+}
+async function invgateRegistrarEvento(sesionId, tipo, detalle) {
+  var nombre = technicianName();
+  await window.Cloud.registrarEventoTecnicoIA(sesionId, tipo,
+    String(detalle || '').slice(0, 1000), nombre);
+  var cache = invgateEventosCache[sesionId] || (invgateEventosCache[sesionId] = []);
+  cache.push({ tipo: tipo, detalle: String(detalle || ''), actorNombre: nombre, en: Date.now() });
+}
+
+function invgateConfirmacionDe(s, eventos) {
+  var mod = invgateMod();
+  var refresco = invgateRefrescos[s.id];
+  if (refresco && refresco.confirmacion) return refresco.confirmacion;
+  var seg = mod.derivarSeguimiento(eventos || invgateEventosCache[s.id] || []);
+  if (seg.confirmacion && seg.confirmacion.detalle) {
+    var m = String(seg.confirmacion.detalle).match(/^\[([a-z-]+)\]\s*(.*)$/);
+    if (m) return { codigo: m[1], etiqueta: m[2] };
+  }
+  if (seg.confirmadoAnalista) {
+    return { codigo: 'confirmado-analista', etiqueta: 'Confirmado como solucionado por el analista' };
+  }
+  return mod.estadoConfirmacion(null, seg.haySolucion);
+}
+
+function invgateDetalleHtml(s, eventos) {
+  if (!s || !s.invgate || !invgateUiActiva()) return '';
+  var mod = invgateMod();
+  var evs = (eventos && eventos.length) ? eventos : (invgateEventosCache[s.id] || []);
+  var seg = mod.derivarSeguimiento(evs);
+  var conf = invgateConfirmacionDe(s, evs);
+  var html = '<div class="panel" style="box-shadow:none;border:1px solid #e3e8df">' +
+    '<b>🎫 Seguimiento en Invgate</b>' + invgateTicketHtml(s) +
+    '<div class="share-note">Confirmación: <b>' + esc(conf.etiqueta) + '</b></div>';
+  if (!invgateConfig.token) {
+    html += '<div class="share-note">Invgate no tiene token configurado: el administrador lo guarda en Usuarios → Tickets Invgate. Mientras tanto no se puede publicar ni consultar; el Técnico IA funciona igual.</div>';
+  }
+  html += '<div class="field"><label>Tu correo en Invgate (solo este dispositivo)</label>' +
+    '<input id="invgateCorreoDetalle" type="email" placeholder="tu.correo@empresa.com" value="' +
+    esc(invgateCorreoLocal()) + '"></div>';
+  function bloque(accion, titulo, texto, ya, btn) {
+    return '<div class="field"><label>' + esc(titulo) + (ya ? ' — ya publicado ✓' : '') + '</label>' +
+      '<textarea id="invgateTexto-' + accion + '" rows="3"' + (ya ? ' disabled' : '') + '>' +
+      esc(texto) + '</textarea></div>' +
+      '<div class="actions"><button class="btn-dark" data-invgate-accion="' + accion +
+      '" data-invgate-sesion="' + esc(s.id) + '"' + (ya ? ' disabled' : '') + '>' + esc(btn) + '</button></div>';
+  }
+  html += bloque('loReviso', 'Comentario visible «lo reviso» (editable, ej. «lo revisamos»)',
+    mod.textoLoReviso(), !!seg.loReviso, 'Publicar «lo reviso»');
+  html += bloque('nota', 'Nota interna (no la ve el usuario)',
+    mod.textoNotaInterna(s), !!seg.nota, 'Publicar nota interna');
+  html += bloque('solucion', 'Solución visible (pide confirmación al usuario)',
+    mod.textoSolucion(s), !!seg.solucion, 'Publicar solución');
+  html += '<div class="actions">' +
+    '<button class="btn-ghost" data-invgate-accion="confirmacion" data-invgate-sesion="' + esc(s.id) + '">🔄 Consultar confirmación</button>' +
+    '<button class="btn-ghost" data-invgate-accion="confirmado" data-invgate-sesion="' + esc(s.id) + '"' +
+      (seg.confirmadoAnalista ? ' disabled' : '') + '>' +
+      (seg.confirmadoAnalista ? 'Solucionado confirmado ✓' : 'Confirmar solucionado (analista)') + '</button>' +
+    '</div>' +
+    '<div class="share-note">Nada se publica sin tu confirmación y cada acción se publica una sola vez por sesión (queda en el historial). La aceptación del usuario se consulta en Invgate: esta app nunca la marca por él.</div></div>';
+  return html;
+}
+
+function invgateTextoDe(accion, s) {
+  var el = document.getElementById('invgateTexto-' + accion);
+  if (el && el.value.trim()) return el.value.trim();
+  var mod = invgateMod();
+  if (accion === 'loReviso') return mod.textoLoReviso();
+  if (accion === 'nota') return mod.textoNotaInterna(s);
+  return mod.textoSolucion(s);
+}
+function invgateRerenderDetalle(sesionId) {
+  var s = tecnicoIASesiones.filter(function (x) { return x.id === sesionId; })[0];
+  if (s && tecnicoIASeleccionada === sesionId) {
+    tecnicoIARenderDetalle(s, invgateEventosCache[sesionId] || []);
+  }
+  var vista = document.getElementById('viewInvgate');
+  if (vista && !vista.hidden) invgateRenderSeguimiento();
+}
+
+/* Publica una acción (loReviso/nota/solucion) con idempotencia:
+ * si ya hay evento de esa acción, se bloquea el duplicado. */
+async function invgatePublicar(s, accion, eventos) {
+  var mod = invgateMod();
+  var mapa = {
+    loReviso: { tipo: mod.EVENTOS.loReviso, visible: true, esSolucion: false, que: 'el comentario «lo reviso» visible para el usuario' },
+    nota: { tipo: mod.EVENTOS.nota, visible: false, esSolucion: false, que: 'la nota interna (no la ve el usuario)' },
+    solucion: { tipo: mod.EVENTOS.solucion, visible: true, esSolucion: true, que: 'la solución visible, pidiendo confirmación al usuario' }
+  };
+  var def = mapa[accion];
+  if (mod.yaPublicado(eventos, def.tipo)) {
+    showToast('Ya publicado ✓ Esa acción ya se mandó a Invgate en esta sesión; no se duplica.');
+    return false;
+  }
+  var cliente = invgateCliente();
+  var autor = await invgateAsegurarAutor(cliente);
+  if (!autor) return false;
+  var texto = invgateTextoDe(accion, s);
+  var ok = await showConfirm('¿Publicar ' + def.que + ' en el ticket ' +
+    (s.invgate.prettyId || ('#' + s.invgate.ticketId)) + ' de Invgate, como ' +
+    (autor.nombre || autor.email) + '?\n\n«' + texto + '»');
+  if (!ok) return false;
+  await cliente.publicarComentario({ ticketId: s.invgate.ticketId, authorId: autor.id,
+    texto: texto, visible: def.visible, esSolucion: def.esSolucion });
+  try {
+    await invgateRegistrarEvento(s.id, def.tipo,
+      'ticket ' + (s.invgate.prettyId || ('#' + s.invgate.ticketId)) + ' · publicado en Invgate');
+  } catch (e) {
+    showToast('Se publicó en Invgate, pero no se pudo registrar en el historial. No lo vuelvas a publicar.');
+    return true;
+  }
+  showToast('Publicado en Invgate ✓');
+  return true;
+}
+
+async function invgateAccion(sesionId, accion) {
+  if (invgateOcupado) return;
+  var s = tecnicoIASesiones.filter(function (x) { return x.id === sesionId; })[0];
+  if (!s || !s.invgate) return;
+  var mod = invgateMod();
+  if (!mod) { showToast('Actualiza la app para usar Tickets Invgate.'); return; }
+  if (!invgateConfig.token) {
+    showToast('Invgate no tiene token configurado: el administrador lo guarda en Usuarios → Tickets Invgate.');
+    return;
+  }
+  invgateOcupado = true;
+  try {
+    var eventos = await invgateObtenerEventos(sesionId);
+    if (accion === 'confirmacion') {
+      var cliente = invgateCliente();
+      var seg = mod.derivarSeguimiento(eventos);
+      var estados = await invgateEstados(cliente);
+      var r = await cliente.consultarConfirmacion(s.invgate.ticketId, seg.haySolucion, estados);
+      invgateRefrescos[sesionId] = r;
+      await invgateRegistrarEvento(sesionId, mod.EVENTOS.confirmacion,
+        '[' + r.confirmacion.codigo + '] ' + r.confirmacion.etiqueta +
+        ' · estado en Invgate: ' + (r.ticket.estadoNombre || r.ticket.estadoId || '—'));
+      showToast(r.confirmacion.etiqueta);
+    } else if (accion === 'confirmado') {
+      var seg2 = mod.derivarSeguimiento(eventos);
+      if (seg2.confirmadoAnalista) {
+        showToast('Ya confirmado ✓ Esta sesión ya se marcó como solucionada por el analista.');
+        return;
+      }
+      var ok = await showConfirm('¿Confirmas que el ticket ' +
+        (s.invgate.prettyId || ('#' + s.invgate.ticketId)) + ' quedó solucionado?' +
+        (seg2.solucion ? '' : ' Primero se publicará la solución visible en Invgate.') +
+        ' Esto NO marca la aceptación del usuario en Invgate: solo queda registrado aquí y la solución publicada.');
+      if (!ok) return;
+      if (!seg2.solucion) {
+        var publicado = await invgatePublicar(s, 'solucion', eventos);
+        if (!publicado) return;
+        eventos = invgateEventosCache[sesionId] || eventos;
+      }
+      await invgateRegistrarEvento(sesionId, mod.EVENTOS.confirmadoAnalista,
+        'ticket ' + (s.invgate.prettyId || ('#' + s.invgate.ticketId)) +
+        ' · confirmado como solucionado por el analista (sin falsificar la aceptación del usuario)');
+      showToast('Confirmado como solucionado ✓');
+    } else {
+      await invgatePublicar(s, accion, eventos);
+    }
+  } catch (e) {
+    var msg = invgateErrorTexto(e);
+    try {
+      await invgateRegistrarEvento(sesionId, mod.EVENTOS.error,
+        'ticket ' + (s.invgate.prettyId || ('#' + s.invgate.ticketId)) + ' · ' + accion + ': ' + msg);
+    } catch (e2) { /* auditoría best-effort */ }
+    showToast(msg);
+  } finally {
+    invgateOcupado = false;
+    invgateRerenderDetalle(sesionId);
+  }
+}
+
+function invgateActualizarTarjeta() {
+  var small = document.getElementById('invgateSmall');
+  if (!small) return;
+  var n = tecnicoIASesiones.filter(function (s) { return s.invgate; }).length;
+  small.textContent = n
+    ? n + ' sesión(es) con ticket vinculado'
+    : 'seguimiento de tickets vinculados';
+}
+
+function invgateAbrir() {
+  var nota = document.getElementById('invgateNota');
+  var correo = document.getElementById('invgateCorreo');
+  if (correo && document.activeElement !== correo) correo.value = invgateCorreoLocal();
+  if (nota) {
+    nota.textContent = invgateConfig.token
+      ? 'Seguimiento de las sesiones Técnico IA vinculadas a un ticket. Publicar en Invgate siempre pide tu confirmación: nada se manda solo.'
+      : 'Invgate no tiene token configurado: el administrador lo guarda en Usuarios → Tickets Invgate. Puedes ver las sesiones vinculadas, pero no publicar ni consultar hasta que haya token.';
+  }
+  invgateRenderSeguimiento();
+}
+
+function invgateRenderSeguimiento() {
+  var box = document.getElementById('invgateLista');
+  if (!box) return;
+  var conTicket = tecnicoIASesiones.filter(function (s) { return s.invgate; });
+  if (!conTicket.length) {
+    box.innerHTML = '<div class="empty">Todavía no hay sesiones con ticket vinculado. En la PC, al diagnosticar con Técnico IA, escribe el N.º de ticket Invgate para vincularlo.</div>';
+    return;
+  }
+  box.innerHTML = conTicket.map(function (s) {
+    if (!invgateEventosCache[s.id] && !invgateEventosCargando[s.id]) {
+      invgateEventosCargando[s.id] = true;
+      invgateObtenerEventos(s.id).then(function () {
+        delete invgateEventosCargando[s.id];
+        var vista = document.getElementById('viewInvgate');
+        if (vista && !vista.hidden) invgateRenderSeguimiento();
+      });
+    }
+    var conf = invgateConfirmacionDe(s, invgateEventosCache[s.id] || []);
+    var refresco = invgateRefrescos[s.id];
+    var estadoTxt = refresco && refresco.ticket
+      ? (refresco.ticket.estadoNombre || ('Estado ' + refresco.ticket.estadoId))
+      : (s.invgate.titulo ? 'Datos al vincular' : 'Solo número (sin consultar)');
+    return '<div class="card" style="box-shadow:none;border:1px solid #e3e8df">' +
+      invgateTicketHtml(s) +
+      '<div class="share-note">Problema: ' + esc(s.problema || '') + '</div>' +
+      '<div class="share-note">Estado en Invgate: <b>' + esc(estadoTxt) + '</b> · Confirmación: <b>' +
+        esc(conf.etiqueta) + '</b></div>' +
+      '<div class="actions">' +
+      '<button class="btn-ghost btn-mini" data-invgate-refrescar="' + esc(s.id) + '">🔄 Refrescar ticket</button>' +
+      '<button class="btn-ghost btn-mini" data-invgate-ver="' + esc(s.id) + '">Ver sesión y acciones</button>' +
+      '</div></div>';
+  }).join('');
+}
+
+async function invgateRefrescar(sesionId) {
+  var s = tecnicoIASesiones.filter(function (x) { return x.id === sesionId; })[0];
+  if (!s || !s.invgate) return;
+  if (!invgateConfig.token) {
+    showToast('Invgate no tiene token configurado: el administrador lo guarda en Usuarios → Tickets Invgate.');
+    return;
+  }
+  try {
+    var cliente = invgateCliente();
+    var estados = await invgateEstados(cliente);
+    var eventos = await invgateObtenerEventos(sesionId);
+    var seg = invgateMod().derivarSeguimiento(eventos);
+    invgateRefrescos[sesionId] =
+      await cliente.consultarConfirmacion(s.invgate.ticketId, seg.haySolucion, estados);
+    showToast('Ticket actualizado ✓ ' + invgateRefrescos[sesionId].confirmacion.etiqueta);
+  } catch (e) {
+    showToast(invgateErrorTexto(e));
+  }
+  invgateRenderSeguimiento();
+}
+
+async function invgateConsultarMisTickets() {
+  var box = document.getElementById('invgateMisTickets');
+  if (!box) return;
+  if (!invgateConfig.token) {
+    box.innerHTML = '<div class="empty">Invgate no tiene token configurado: el administrador lo guarda en Usuarios → Tickets Invgate.</div>';
+    return;
+  }
+  var correo = document.getElementById('invgateCorreo').value.trim() || invgateCorreoLocal();
+  if (!correo || correo.indexOf('@') === -1) {
+    box.innerHTML = '<div class="empty">Escribe tu correo en Invgate arriba para listar tus tickets.</div>';
+    return;
+  }
+  invgateGuardarCorreo(correo);
+  box.innerHTML = '<div class="empty">Consultando Invgate…</div>';
+  try {
+    var cliente = invgateCliente();
+    var estados = await invgateEstados(cliente);
+    var tickets = await cliente.misTickets(correo, estados);
+    invgateMisTicketsCache = tickets;
+    box.innerHTML = tickets.length
+      ? tickets.map(function (t) {
+          return '<div class="share-note">🎫 <b>' + esc(t.prettyId) + '</b> ' + esc(t.titulo) +
+            (t.estadoNombre ? ' · ' + esc(t.estadoNombre) : '') +
+            (t.prioridadNombre ? ' · Prioridad ' + esc(t.prioridadNombre) : '') + '</div>';
+        }).join('')
+      : '<div class="empty">Invgate no devolvió tickets abiertos para ' + esc(correo) + '.</div>';
+  } catch (e) {
+    box.innerHTML = '<div class="empty">No se pudieron consultar tus tickets: ' +
+      esc(invgateErrorTexto(e)) + '</div>';
+  }
+}
+
+document.getElementById('tecnicoIADetalle').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-invgate-accion]');
+  if (b) invgateAccion(b.getAttribute('data-invgate-sesion'), b.getAttribute('data-invgate-accion'));
+});
+document.getElementById('invgateLista').addEventListener('click', function (e) {
+  var ref = e.target.closest('[data-invgate-refrescar]');
+  var ver = e.target.closest('[data-invgate-ver]');
+  if (ref) invgateRefrescar(ref.getAttribute('data-invgate-refrescar'));
+  else if (ver) {
+    showVista('tecnicoIA');
+    tecnicoIASeleccionar(ver.getAttribute('data-invgate-ver'));
+  }
+});
+document.getElementById('btnInvgateVolver').addEventListener('click', function () { showVista('inicio'); });
+document.getElementById('btnInvgateCorreoGuardar').addEventListener('click', function () {
+  var correo = document.getElementById('invgateCorreo').value.trim();
+  if (!correo || correo.indexOf('@') === -1) { showToast('Escribe un correo válido de Invgate.'); return; }
+  invgateGuardarCorreo(correo);
+  showToast('Correo guardado en este dispositivo ✓');
+});
+document.getElementById('btnInvgateMisTickets').addEventListener('click', invgateConsultarMisTickets);
+
 
 // ---------- Mantenimientos Preventivos (251) ----------
 // Órdenes de servicio con folio: el técnico crea el mantenimiento (desde
@@ -8148,6 +8712,7 @@ document.getElementById('btnGoAcuse').addEventListener('click', function () { sh
 document.getElementById('btnGoCarta').addEventListener('click', function () { showVista('carta'); });
 document.getElementById('btnGoSolucionar').addEventListener('click', function () { showVista('solucionar'); });
 document.getElementById('btnGoTecnicoIA').addEventListener('click', function () { showVista('tecnicoIA'); });
+document.getElementById('btnGoInvgate').addEventListener('click', function () { showVista('invgate'); });
 document.getElementById('btnGoRemoto').addEventListener('click', function () { showVista('remoto'); });
 // Pantalla remota (277): controles de la vista viewRemoto.
 document.getElementById('btnRemotoCompartir').addEventListener('click', function () { remotoIniciarCompartir(); });
@@ -9654,6 +10219,7 @@ var MODULOS = [
   { id: 'carta', vista: 'carta', btn: 'btnGoCarta', view: 'viewCarta', nombre: 'Carta Responsiva' },
   { id: 'solucionar', vista: 'solucionar', btn: 'btnGoSolucionar', view: 'viewSolucionar', nombre: 'Solucionar problemas' },
   { id: 'tecnicoIA', vista: 'tecnicoIA', btn: 'btnGoTecnicoIA', view: 'viewTecnicoIA', nombre: 'Técnico IA' },
+  { id: 'invgate', vista: 'invgate', btn: 'btnGoInvgate', view: 'viewInvgate', nombre: 'Tickets Invgate' },
   { id: 'remoto', vista: 'remoto', btn: 'btnGoRemoto', view: 'viewRemoto', nombre: 'Ver pantalla remota' },
 ];
 var VISTA_MODULO = {};
@@ -9750,6 +10316,7 @@ function showVista(v) {
   document.getElementById('viewCarta').hidden = v !== 'carta';
   document.getElementById('viewSolucionar').hidden = v !== 'solucionar';
   document.getElementById('viewTecnicoIA').hidden = v !== 'tecnicoIA';
+  document.getElementById('viewInvgate').hidden = v !== 'invgate';
   document.getElementById('viewRemoto').hidden = v !== 'remoto';
   document.getElementById('viewUsuarios').hidden = v !== 'usuarios';
   document.getElementById('viewEquipo').hidden = v !== 'equipo';
@@ -9765,6 +10332,7 @@ function showVista(v) {
   if (v === 'carta') { cartaPrefillFecha(); cartaAsignarFolio(); cartaEqRender(); renderCartaList(); cartaSuscribir(); cartaReintentarPendientes(); }
   if (v === 'solucionar') solAbrir();
   if (v === 'tecnicoIA') tecnicoIAAbrir();
+  if (v === 'invgate') invgateAbrir();
   if (v === 'remoto') remotoAbrir();
   document.querySelectorAll('#tabs .tab').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
   window.scrollTo(0, 0);
@@ -10113,6 +10681,8 @@ document.getElementById('btnPassSave').addEventListener('click', function () {
 document.getElementById('btnLogout').addEventListener('click', function () {
   stopEquipo();
   tecnicoIADesuscribir();
+  invgateConfig = { instancia: 'lapi-it.sd.cloud.invgate.net', usuario: 'api', token: '' };
+  invgateEventosCache = {}; invgateRefrescos = {}; invgateMisTicketsCache = null;
   if (cloudUnsub) { cloudUnsub(); cloudUnsub = null; }
   if (cloudDetectadosUnsub) { cloudDetectadosUnsub(); cloudDetectadosUnsub = null; }
   if (cloudMantUnsub) { cloudMantUnsub(); cloudMantUnsub = null; }
@@ -10189,6 +10759,59 @@ document.getElementById('btnOllamaGuardar').addEventListener('click', function (
     refreshAiStatus();
     showToast(provider === 'ollama' ? 'Guardado ✓ — la IA ahora pregunta al servidor Ollama en todos los equipos.' : 'Guardado ✓ — la IA vuelve a Gemini/DeepSeek en todos los equipos.');
   }).catch(function () { showToast('No se pudo guardar. Revisa tu conexión.'); });
+});
+// Tickets Invgate (286): panel admin. El token se guarda en
+// config/invgate (solo admin escribe) y nunca se vuelve a mostrar
+// completo: el campo queda vacío y el estado dice «configurado ••••».
+function invgateConfigDesdeFormulario() {
+  var mod = invgateMod();
+  var instancia = mod ? mod.normalizarInstancia(document.getElementById('fInvgateInstancia').value) : '';
+  var usuario = document.getElementById('fInvgateUsuario').value.trim() || 'api';
+  var tokenNuevo = document.getElementById('fInvgateToken').value.trim();
+  return { instancia: instancia, usuario: usuario,
+    token: tokenNuevo || invgateConfig.token };
+}
+document.getElementById('btnInvgateProbar').addEventListener('click', function () {
+  var status = document.getElementById('invgateStatus');
+  var cfg = invgateConfigDesdeFormulario();
+  if (!cfg.instancia) { showToast('Escribe una instancia válida, ej. lapi-it.sd.cloud.invgate.net'); return; }
+  if (!cfg.token) {
+    if (status) status.textContent = 'Sin token: pega el token de Invgate y pulsa «Probar conexión» (o «Guardar» primero).';
+    return;
+  }
+  if (status) status.textContent = 'Probando conexión con ' + cfg.instancia + '…';
+  invgateCliente(cfg).probarConexion().then(function (r) {
+    if (status) status.textContent = 'Conexión ✓ — Invgate respondió' +
+      (r.version ? ' (versión ' + r.version + ')' : '') +
+      '. Pulsa «Guardar» para dejarlo configurado en todos los equipos.';
+  }).catch(function (e) {
+    if (status) status.textContent = invgateErrorTexto(e);
+  });
+});
+document.getElementById('btnInvgateGuardar').addEventListener('click', function () {
+  var cfg = invgateConfigDesdeFormulario();
+  if (!cfg.instancia) { showToast('Escribe una instancia válida, ej. lapi-it.sd.cloud.invgate.net'); return; }
+  if (!window.Cloud || !window.Cloud.setInvgateConfig) { showToast('Sin conexión a la nube.'); return; }
+  window.Cloud.setInvgateConfig(cfg).then(function () {
+    invgateConfig = cfg;
+    invgateEstadosCache = null;
+    refreshInvgateStatus();
+    showToast(cfg.token
+      ? 'Guardado ✓ — Invgate quedó configurado en todos los equipos (token ••••).'
+      : 'Guardado ✓ — instancia y usuario listos; falta pegar el token para activar Invgate.');
+  }).catch(function () { showToast('No se pudo guardar. Revisa tu conexión.'); });
+});
+document.getElementById('btnInvgateQuitar').addEventListener('click', function () {
+  showConfirm('¿Quitar el token de Invgate? Ya no se podrá publicar ni consultar tickets desde la app hasta guardar uno nuevo.').then(function (ok) {
+    if (!ok) return;
+    var cfg = { instancia: invgateConfig.instancia, usuario: invgateConfig.usuario, token: '' };
+    window.Cloud.setInvgateConfig(cfg).then(function () {
+      invgateConfig = cfg;
+      invgateEstadosCache = null;
+      refreshInvgateStatus();
+      showToast('Token quitado. Invgate quedó apagado en la app.');
+    }).catch(function () { showToast('No se pudo quitar el token. Revisa tu conexión.'); });
+  });
 });
 // (279) Módulos: interruptor por módulo (solo admin; el panel solo
 // se renderiza para el admin en renderModulosPanel).

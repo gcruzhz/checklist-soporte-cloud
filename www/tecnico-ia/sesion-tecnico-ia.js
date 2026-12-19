@@ -369,6 +369,9 @@
           grupoId: entrada.grupoId || nonceFn().slice(0, 32),
           problema: problema,
           equipo: equipo,
+          // Ticket Invgate vinculado (2.5.36): snapshot inmutable o
+          // null; el saneador de Cloud lo acota antes de guardar.
+          invgate: entrada.invgate || null,
           expiraEnMs: expiraEnMs
         });
       }).then(function (id) {
