@@ -192,7 +192,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.39</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.40</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -441,7 +441,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.39</div>
+    <div class="line">Versión: 2.5.40</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -771,13 +771,17 @@
       <b id="invDetalleTitulo">Inventario</b>
       <div class="share-note" id="invDetalleMeta"></div>
       <div class="share-note" id="invAvance"></div>
+      <div class="grid2">
+        <div class="field"><label>Área o sucursal (procedencia en las etiquetas)</label><input id="invDetalleArea" placeholder="Dr. Vagón / Sistemas…"></div>
+      </div>
+      <div class="actions"><button class="btn-ghost" id="btnInvAreaGuardar">💾 Guardar área/sucursal</button></div>
       <div class="actions">
         <button class="btn-dark" id="btnInvReporteXlsx">📊 Reporte Excel</button>
         <button class="btn-dark" id="btnInvReportePdf">📄 Reporte PDF</button>
         <button class="btn-dark" id="btnInvReporteWa">💬 WhatsApp (PDF)</button>
         <button class="btn-dark" id="btnInvReporteMail">✉️ Correo (PDF)</button>
       </div>
-      <div class="share-note">Etiquetas para rollo de impresora: Word con una etiqueta de 56 × 25 mm por página (REVISADO, fecha y hora, nombre de quien revisó y QR al registro del equipo).</div>
+      <div class="share-note">Etiquetas para rollo de impresora: Word con una etiqueta de 56 × 25 mm por página (REVISADO, fecha y hora, nombre de quien revisó, procedencia —área/sucursal del inventario— y QR al registro del equipo).</div>
       <div class="actions">
         <select id="invEtiquetasAlcance" aria-label="Equipos para etiquetas">
           <option value="verificados" selected>Solo verificados</option>
@@ -5329,7 +5333,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.39';
+  txt += 'Versión 2.5.40';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
@@ -6232,6 +6236,32 @@ function invNombreEtiquetaPt(nombre) {
   if (n <= 15) return 7;
   return 6.5;
 }
+// Procedencia para la etiqueta (290, pedido de Gerardo): el
+// área/sucursal anotada en el inventario (p. ej. «Dr. Vagón»); si el
+// inventario no la trae, la ubicación del equipo; si ambas están
+// vacías, '' y la línea no se imprime.
+function invProcedenciaEtiqueta(inv, item) {
+  var area = inv ? String(inv.area || '').trim() : '';
+  if (area) return area;
+  return item ? String(item.ubicacion || '').trim() : '';
+}
+// Línea de procedencia lista para imprimir: «Procedencia: Dr. Vagón»,
+// recortada con … si la sucursal es muy larga para la columna de
+// texto (~34 mm) de la etiqueta 56 × 25.
+function invProcedenciaLineaEtiqueta(inv, item) {
+  var proc = invProcedenciaEtiqueta(inv, item);
+  if (!proc) return '';
+  var linea = 'Procedencia: ' + proc;
+  if (linea.length > 26) linea = linea.slice(0, 25).trim() + '…';
+  return linea;
+}
+// Tamaño de la línea de procedencia según su largo (una sola línea).
+function invProcedenciaEtiquetaPt(linea) {
+  var n = String(linea || '').length;
+  if (n <= 18) return 8.5;
+  if (n <= 22) return 7.5;
+  return 6.5;
+}
 function invFechaHoraEtiqueta(ts) {
   var d = fechaDe(ts);
   if (!d) return '—';
@@ -6483,6 +6513,33 @@ function invCrear(nombre, fecha, area) {
   invSubirInventario(inv);
   invSeleccionar(inv.id);
   invRenderLista();
+  return inv;
+}
+// Editar el área/sucursal de un inventario ya creado (290): antes
+// solo se anotaba al crearlo, y es la procedencia que sale impresa en
+// las etiquetas. Guardar sube el inventario y refresca el registro
+// público de los equipos que ya tienen QR, para que la página del QR
+// muestre la misma sucursal que la etiqueta.
+function invEditarArea(area, invId) {
+  var inv = invFind(invId || invSeleccionado);
+  if (!inv) { showToast('Abre un inventario para anotar su área/sucursal.'); return null; }
+  area = String(area == null
+    ? (document.getElementById('invDetalleArea') || {}).value || ''
+    : area).trim();
+  inv.area = area;
+  inv.updatedAt = Date.now();
+  if (CLOUD_ENABLED) inv.pendienteSync = true;
+  invGuardarLocal();
+  invSubirInventario(inv);
+  invItemsDe(inv.id).forEach(function (item) {
+    if (invTokenPublicoValido(item.publicToken)) {
+      if (CLOUD_ENABLED) item.pendienteSync = true;
+      invSubirItem(inv, item);
+    }
+  });
+  invGuardarLocal();
+  invRenderLista();
+  invRenderDetalleMeta();
   return inv;
 }
 function invSeleccionar(id) {
@@ -7358,9 +7415,10 @@ async function invCompartirReporte(via) {
 }
 // ---- Etiquetas Word 56 × 25 mm para rollo (288) ----
 // Una etiqueta por página, tamaño de página exacto para impresora de
-// rollo: REVISADO, fecha y hora, nombre de quien revisó, serie
-// en letra chica y QR al registro público del equipo. El .docx y el QR
-// se generan en la app, sin dependencias y sin internet.
+// rollo: REVISADO, fecha y hora, nombre de quien revisó, procedencia
+// (área/sucursal del inventario, 290), equipo y serie en letra chica
+// y QR al registro público del equipo. El .docx y el QR se generan en
+// la app, sin dependencias y sin internet.
 // Codificador QR (modo byte, corrección M, versiones 1-10): la URL del
 // registro (~74 caracteres) cabe en la versión 5.
 var QR_M_TABLA = [null,
@@ -7676,7 +7734,10 @@ function invEtiquetasDocxBlob(inv, items) {
         .indexOf(invNormEncabezado(tipoEtiqueta)) === -1) {
       equipo = equipo ? tipoEtiqueta + ' · ' + equipo : tipoEtiqueta;
     }
-    equipo = equipo.slice(0, 38);
+    var procedencia = invProcedenciaLineaEtiqueta(inv, item);
+    // Con la línea de procedencia, el equipo se recorta más para que
+    // la etiqueta siga cabiendo en su página de 25 mm de alto.
+    equipo = equipo.slice(0, procedencia ? 26 : 38);
     filas += '<w:tr><w:trPr><w:cantSplit/>' +
       '<w:trHeight w:val="1200" w:hRule="atLeast"/></w:trPr>' +
       '<w:tc><w:tcPr><w:tcW w:w="2050" w:type="dxa"/>' +
@@ -7689,9 +7750,12 @@ function invEtiquetasDocxBlob(inv, items) {
         { despues: 10, linea: 220 }) +
       parrafo(invNombreEtiqueta(quien),
         invNombreEtiquetaPt(invNombreEtiqueta(quien)), true,
-        { despues: 20, linea: 220 }) +
+        { despues: procedencia ? 6 : 20, linea: 220 }) +
+      (procedencia ? parrafo(procedencia,
+        invProcedenciaEtiquetaPt(procedencia), true,
+        { despues: 6, linea: 200 }) : '') +
       (equipo ? parrafo(equipo, 7, false, { despues: 0, linea: 180 }) : '') +
-      (serie ? parrafo('Serie: ' + serie, 7.5, false, { despues: 0, linea: 190 }) : '') +
+      (serie ? parrafo('Serie: ' + serie.slice(0, 26), 7.5, false, { despues: 0, linea: 190 }) : '') +
       '</w:tc>' +
       '<w:tc><w:tcPr><w:tcW w:w="1069" w:type="dxa"/>' +
       '<w:tcMar><w:left w:w="0" w:type="dxa"/><w:right w:w="40" w:type="dxa"/>' +
@@ -7843,6 +7907,8 @@ function invRenderDetalleMeta() {
   if (titulo) titulo.textContent = '📦 ' + (inv.nombre || 'Inventario');
   if (meta) meta.textContent = (inv.fecha || '') + (inv.area ? ' · ' + inv.area : '') +
     (inv.creadoPorNombre ? ' · creado por ' + inv.creadoPorNombre : '');
+  var areaEl = document.getElementById('invDetalleArea');
+  if (areaEl && document.activeElement !== areaEl) areaEl.value = inv.area || '';
   if (avance) avance.textContent = invAvanceTexto(invResumen(invItemsDe(inv.id)));
 }
 function invRenderDetalle() {
@@ -7857,6 +7923,7 @@ function invRenderDetalle() {
   var activo = document.activeElement;
   if (activo && activo.id && (activo.id.indexOf('invSerie-') === 0 ||
       activo.id.indexOf('invObs-') === 0 ||
+      activo.id === 'invDetalleArea' ||
       activo.id.indexOf('invEdit') === 0)) return;
   var box = document.getElementById('invItems');
   if (!box) return;
@@ -8090,6 +8157,14 @@ document.getElementById('btnInvReportePdf').addEventListener('click', function (
 document.getElementById('btnInvReporteWa').addEventListener('click', function () { invCompartirReporte('wa'); });
 document.getElementById('btnInvReporteMail').addEventListener('click', function () { invCompartirReporte('mail'); });
 document.getElementById('btnInvEtiquetas').addEventListener('click', function () { invGenerarEtiquetas(); });
+document.getElementById('btnInvAreaGuardar').addEventListener('click', function () {
+  var inv = invEditarArea();
+  if (inv) {
+    showToast(inv.area
+      ? 'Área/sucursal guardada ✓ Saldrá como procedencia en las etiquetas.'
+      : 'Área/sucursal borrada ✓ Las etiquetas usarán la ubicación de cada equipo.');
+  }
+});
 document.getElementById('btnInvVolver').addEventListener('click', function () { showVista('inicio'); });
 invCargarLocal();
 
