@@ -36,8 +36,7 @@ import {
   orderBy,
   limit,
   runTransaction,
-  serverTimestamp,
-  Timestamp
+  serverTimestamp
 } from 'firebase/firestore';
 
 let auth = null;
@@ -345,29 +344,6 @@ async function setAiProviderConfig(cfg) {
     provider: cfg.provider === 'ollama' ? 'ollama' : 'nube',
     ollamaUrl: cfg.ollamaUrl || '',
     ollamaModel: cfg.ollamaModel || ''
-  }, { merge: true });
-}
-
-// Tickets Invgate (2.5.36): documento propio config/invgate con el
-// mismo patrón que config/ai (lee cualquier usuario activo, escribe
-// solo el admin, nadie borra: quitar el token = escribir ''). El
-// token llega a los dispositivos del equipo igual que las claves de
-// IA: debe ser un token dedicado de Invgate, y la UI lo avisa.
-async function getInvgateConfig() {
-  const snap = await getDoc(doc(db, 'config', 'invgate'));
-  const d = snap.exists() ? (snap.data() || {}) : {};
-  return {
-    instancia: d.instancia || 'lapi-it.sd.cloud.invgate.net',
-    usuario: d.usuario || 'api',
-    token: d.token || ''
-  };
-}
-async function setInvgateConfig(cfg) {
-  cfg = cfg || {};
-  await setDoc(doc(db, 'config', 'invgate'), {
-    instancia: String(cfg.instancia || 'lapi-it.sd.cloud.invgate.net').slice(0, 120),
-    usuario: String(cfg.usuario || 'api').slice(0, 60),
-    token: String(cfg.token || '').slice(0, 500)
   }, { merge: true });
 }
 
@@ -902,181 +878,71 @@ async function registrarConexionAnydesk(d) {
   return addDoc(collection(db, 'conexionesAnydesk'), Object.assign({}, d || {}, { fecha: serverTimestamp() }));
 }
 
-// Sesiones Técnico IA (285): la PC crea la sesión y propone UN
-// arreglo seguro; el celular del mismo analista (o el admin) aprueba
-// o rechaza; solo entonces la PC reclama y ejecuta. Las reglas
-// (firestore.rules, bloque sesionesTecnicoIA) imponen dueño/admin,
-// máquina de estados, propuesta inmutable y nonce.
-function tecnicoIaEquipoLimpio(equipo) {
-  const limpio = {};
-  const campos = ['machineId', 'hostname', 'serie', 'modelo', 'so', 'ip', 'plataforma'];
-  campos.forEach((campo) => {
-    const v = equipo && equipo[campo];
-    if (v !== undefined && v !== null && String(v) !== '') {
-      limpio[campo] = String(v).slice(0, 120);
-    }
-  });
-  return limpio;
-}
-
-// Snapshot del ticket Invgate vinculado (2.5.36): nace con la sesión
-// y es inmutable (baseInmutable en reglas). Solo estos campos, con
-// tipos/tamaños acotados; sin ticket -> null (sesiones 2.5.35 y
-// sesiones sin vínculo siguen igual, pero el campo siempre va).
-function tecnicoIaInvgateLimpio(invgate) {
-  if (!invgate || typeof invgate !== 'object') return null;
-  const ticketId = Number(invgate.ticketId);
-  if (!Number.isInteger(ticketId) || ticketId <= 0) return null;
-  const enteroONulo = (v) => (v === null || v === undefined || v === '' || isNaN(Number(v)))
-    ? null : Math.trunc(Number(v));
-  return {
-    ticketId: ticketId,
-    prettyId: String(invgate.prettyId || ('#' + ticketId)).slice(0, 32),
-    titulo: String(invgate.titulo || '').slice(0, 300),
-    solicitante: String(invgate.solicitante || '').slice(0, 120),
-    estadoId: enteroONulo(invgate.estadoId),
-    prioridad: enteroONulo(invgate.prioridad),
-    vinculadoEn: enteroONulo(invgate.vinculadoEn) || Date.now()
-  };
-}
-
-async function crearSesionTecnicoIA(datos) {
-  const u = auth.currentUser;
-  if (!u) throw new Error('no-auth');
-  const ref = doc(collection(db, 'sesionesTecnicoIA'));
-  const expiraEnMs = datos && datos.expiraEnMs
-    ? datos.expiraEnMs : Date.now() + 15 * 60 * 1000;
-  await setDoc(ref, {
-    creadoPor: u.uid,
-    creadoPorNombre: String((datos && datos.creadoPorNombre) || u.email || '').slice(0, 120),
-    creadoEn: serverTimestamp(),
-    actualizadoEn: serverTimestamp(),
-    expiraEn: Timestamp.fromMillis(expiraEnMs),
-    origen: 'escritorio',
-    version: 1,
-    grupoId: String((datos && datos.grupoId) || ref.id).slice(0, 64),
-    problema: String((datos && datos.problema) || '').slice(0, 1000),
-    equipo: tecnicoIaEquipoLimpio(datos && datos.equipo),
-    invgate: tecnicoIaInvgateLimpio(datos && datos.invgate),
-    estado: 'creada',
-    diagnostico: null,
-    propuesta: null,
-    aprobacion: null,
-    ejecucion: null,
-    cierre: null
-  });
-  return ref.id;
-}
-
-// Analista: solo las suyas (where creadoPor, sin orderBy para no
-// pedir índice compuesto; ordena el cliente). Admin: todas.
-function subscribeSesionesTecnicoIA(cb, uidOpcional) {
+// Inventarios (287): colección 'inventarios' con subcolección
+// 'items' (un documento por equipo; la foto comprimida vive en el
+// documento del equipo, lejos del límite de 1 MiB). Cada analista ve
+// los suyos (creadoPor propio, patrón de detectados); el admin ve
+// todos. El inventario lleva un resumen denormalizado (total y
+// conteos por estado) para mostrar el avance sin cargar los equipos.
+function subscribeInventarios(cb, uidOpcional) {
   const q = uidOpcional
-    ? query(collection(db, 'sesionesTecnicoIA'),
-        where('creadoPor', '==', uidOpcional), limit(50))
-    : query(collection(db, 'sesionesTecnicoIA'),
-        orderBy('creadoEn', 'desc'), limit(50));
-  return onSnapshot(q,
-    (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))),
-    (err) => console.warn('[Cloud] Error en snapshot de sesiones Técnico IA:', err));
-}
-
-// La PC espera la aprobación escuchando su sesión.
-function subscribeSesionTecnicoIA(id, cb) {
-  return onSnapshot(doc(db, 'sesionesTecnicoIA', String(id)),
-    (s) => cb(s.exists() ? Object.assign({ id: s.id }, s.data()) : null),
-    (err) => console.warn('[Cloud] Error en snapshot de sesión Técnico IA:', err));
-}
-
-// Patch chico (diagnóstico, propuesta, cierre, resultado). Las
-// reglas acotan qué puede cambiar en cada estado; actualizadoEn
-// siempre va con hora del servidor.
-async function actualizarSesionTecnicoIA(id, patch) {
-  return updateDoc(doc(db, 'sesionesTecnicoIA', String(id)),
-    Object.assign({}, patch || {}, { actualizadoEn: serverTimestamp() }));
-}
-
-// Aprobar/rechazar desde el celular, en transacción: exige seguir
-// esperando aprobación y no haber vencido, y repite el nonce de la
-// propuesta (anti-TOCTOU: se aprueba exactamente lo propuesto).
-async function aprobarSesionTecnicoIA(id, decision, nota, nombre) {
-  const u = auth.currentUser;
-  if (!u) throw new Error('no-auth');
-  if (decision !== 'aprobada' && decision !== 'rechazada') {
-    throw new Error('decision-invalida');
-  }
-  const ref = doc(db, 'sesionesTecnicoIA', String(id));
-  await runTransaction(db, async (tx) => {
-    const s = await tx.get(ref);
-    if (!s.exists()) throw new Error('sesion-no-existe');
-    const d = s.data();
-    if (d.estado !== 'esperandoAprobacion') throw new Error('ya-no-espera-aprobacion');
-    const expiraMs = d.expiraEn && d.expiraEn.toMillis ? d.expiraEn.toMillis() : 0;
-    if (!expiraMs || Date.now() >= expiraMs) throw new Error('sesion-vencida');
-    if (!d.propuesta || !d.propuesta.nonce) throw new Error('sin-propuesta');
-    tx.update(ref, {
-      estado: decision,
-      actualizadoEn: serverTimestamp(),
-      aprobacion: {
-        decision: decision,
-        porUid: u.uid,
-        porNombre: String(nombre || u.email || '').slice(0, 120),
-        en: Date.now(),
-        nonce: d.propuesta.nonce,
-        nota: String(nota || '').slice(0, 500)
-      }
-    });
-  });
-  return true;
-}
-
-// Reclamo de ejecución en la PC, en transacción: aprobada →
-// ejecutando con el mismo nonce y antes de vencer. Devuelve false
-// si otra ventana/PC ya reclamó o ya no aplica (no ejecutar nada).
-async function reclamarEjecucionTecnicoIA(id, nonce) {
-  const ref = doc(db, 'sesionesTecnicoIA', String(id));
-  let reclamada = false;
-  await runTransaction(db, async (tx) => {
-    const s = await tx.get(ref);
-    if (!s.exists()) return;
-    const d = s.data();
-    const expiraMs = d.expiraEn && d.expiraEn.toMillis ? d.expiraEn.toMillis() : 0;
-    if (d.estado !== 'aprobada' || !d.propuesta ||
-        d.propuesta.nonce !== nonce || !expiraMs || Date.now() >= expiraMs) {
-      return;
-    }
-    tx.update(ref, {
-      estado: 'ejecutando',
-      actualizadoEn: serverTimestamp(),
-      ejecucion: {
-        nonce: nonce, inicioEn: Date.now(), finEn: null, ok: null,
-        mensaje: '', detalle: '', error: ''
-      }
-    });
-    reclamada = true;
-  });
-  return reclamada;
-}
-
-// Auditoría append-only (subcolección eventos; ni el admin borra).
-async function registrarEventoTecnicoIA(id, tipo, detalle, nombre) {
-  const u = auth.currentUser;
-  if (!u) throw new Error('no-auth');
-  return addDoc(collection(db, 'sesionesTecnicoIA', String(id), 'eventos'), {
-    tipo: tipo,
-    actorUid: u.uid,
-    actorNombre: String(nombre || u.email || '').slice(0, 120),
-    en: serverTimestamp(),
-    detalle: String(detalle || '').slice(0, 1000)
-  });
-}
-
-function subscribeEventosTecnicoIA(id, cb) {
+    ? query(collection(db, 'inventarios'), where('creadoPor', '==', uidOpcional))
+    : collection(db, 'inventarios');
   return onSnapshot(
-    query(collection(db, 'sesionesTecnicoIA', String(id), 'eventos'),
-      orderBy('en', 'asc'), limit(100)),
+    q,
     (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))),
-    (err) => console.warn('[Cloud] Error en snapshot de eventos Técnico IA:', err));
+    (err) => console.warn('[Cloud] Error en snapshot de inventarios:', err)
+  );
+}
+
+async function upsertInventario(inv) {
+  return setDoc(
+    doc(db, 'inventarios', String(inv.id)),
+    Object.assign({}, inv, { updatedAt: Date.now() }),
+    { merge: true }
+  );
+}
+
+function subscribeInventarioItems(invId, cb) {
+  return onSnapshot(
+    collection(db, 'inventarios', String(invId), 'items'),
+    (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))),
+    (err) => console.warn('[Cloud] Error en snapshot de equipos del inventario:', err)
+  );
+}
+
+async function upsertInventarioItem(invId, item) {
+  return setDoc(
+    doc(db, 'inventarios', String(invId), 'items', String(item.id)),
+    Object.assign({}, item, { updatedAt: Date.now() }),
+    { merge: true }
+  );
+}
+
+async function deleteInventarioItem(invId, itemId) {
+  return deleteDoc(doc(db, 'inventarios', String(invId), 'items', String(itemId)));
+}
+
+// Registro público de un equipo para el QR de la etiqueta (288):
+// documento inventarioPublico/<token aleatorio de 128 bits>, copia de
+// solo lectura que la página inventario.html muestra sin cuenta. Solo
+// se puede leer conociendo el token (list está prohibido en reglas).
+async function upsertInventarioPublico(token, datos) {
+  return setDoc(
+    doc(db, 'inventarioPublico', String(token)),
+    Object.assign({}, datos, { updatedAt: Date.now() }),
+    { merge: true }
+  );
+}
+
+async function deleteInventarioPublico(token) {
+  return deleteDoc(doc(db, 'inventarioPublico', String(token)));
+}
+
+async function deleteInventario(id) {
+  const items = await getDocs(collection(db, 'inventarios', String(id), 'items'));
+  for (const d of items.docs) { await deleteDoc(d.ref); }
+  return deleteDoc(doc(db, 'inventarios', String(id)));
 }
 
 // Presencia: latido que dice "estoy en línea" (se escribe cada 2 minutos
@@ -1214,8 +1080,6 @@ window.Cloud = {
   setDeepseekKey,
   getAiProviderConfig,
   setAiProviderConfig,
-  getInvgateConfig,
-  setInvgateConfig,
   getModulos,
   setModulo,
   subscribeModulos,
@@ -1264,14 +1128,14 @@ window.Cloud = {
   subscribeSesionRemota,
   subscribeSesionesRemotas,
   registrarConexionAnydesk,
-  crearSesionTecnicoIA,
-  subscribeSesionesTecnicoIA,
-  subscribeSesionTecnicoIA,
-  actualizarSesionTecnicoIA,
-  aprobarSesionTecnicoIA,
-  reclamarEjecucionTecnicoIA,
-  registrarEventoTecnicoIA,
-  subscribeEventosTecnicoIA,
+  subscribeInventarios,
+  upsertInventario,
+  subscribeInventarioItems,
+  upsertInventarioItem,
+  deleteInventarioItem,
+  deleteInventario,
+  upsertInventarioPublico,
+  deleteInventarioPublico,
   heartbeat,
   subscribePresence,
   clearPresence,

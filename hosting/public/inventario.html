@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Registro de inventario — Checklist de Soporte</title>
+<style>
+  :root{
+    --teal:#0f766e; --teal-dark:#0b5e57; --teal-light:#e6f4f1;
+    --orange:#ea7a1f; --ink:#1f2937; --muted:#6b7280; --line:#d1d5db;
+    --danger:#b91c1c; --danger-bg:#fef2f2; --ok:#15803d; --ok-bg:#f0fdf4;
+    --warn:#b45309; --warn-bg:#fffbeb;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  body{margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif; background:#f3f4f6; color:var(--ink);}
+  .wrap{max-width:560px; margin:0 auto; padding:16px 14px 48px;}
+  header{background:var(--teal); color:#fff; border-radius:14px; padding:18px 18px 14px; margin-bottom:14px;}
+  header h1{margin:0 0 4px; font-size:20px; line-height:1.25;}
+  header p{margin:0; font-size:13px; opacity:.92;}
+  .folio{font-size:12px; letter-spacing:.06em; text-transform:uppercase; opacity:.85;}
+  .card{background:#fff; border-radius:14px; padding:16px; margin-bottom:14px; box-shadow:0 1px 3px rgba(0,0,0,.08);}
+  .card h2{margin:0 0 10px; font-size:16px; color:var(--teal-dark);}
+  .row{display:flex; justify-content:space-between; gap:12px; padding:7px 0; border-bottom:1px solid #eef2f2; font-size:14px;}
+  .row:last-child{border-bottom:0;}
+  .row .k{color:var(--muted); flex:0 0 42%;}
+  .row .v{flex:1; text-align:right; font-weight:600; word-break:break-word;}
+  .badge{display:inline-block; padding:5px 12px; border-radius:999px; font-size:14px; font-weight:700;}
+  .badge.ok{background:var(--ok-bg); color:var(--ok); border:1px solid #bbf7d0;}
+  .badge.warn{background:var(--warn-bg); color:var(--warn); border:1px solid #fde68a;}
+  .badge.err{background:var(--danger-bg); color:var(--danger); border:1px solid #fecaca;}
+  .badge.pend{background:var(--teal-light); color:var(--teal-dark); border:1px solid #99d5cc;}
+  .alert{border-radius:10px; padding:12px 14px; font-size:14px; line-height:1.45;}
+  .alert.err{background:var(--danger-bg); color:var(--danger); border:1px solid #fecaca;}
+  .center{text-align:center;}
+  .loading{color:var(--muted); font-size:14px; padding:28px 0;}
+  .spinner{width:28px; height:28px; border:3px solid var(--teal-light); border-top-color:var(--teal); border-radius:50%; margin:0 auto 10px; animation:spin 1s linear infinite;}
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .foto{width:100%; border:1px solid var(--line); border-radius:10px; display:block;}
+  .foot{font-size:12px; color:var(--muted); text-align:center; margin-top:18px; line-height:1.5;}
+  .hidden{display:none !important;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="folio">Checklist de Soporte</div>
+    <h1>Registro de inventario</h1>
+    <p id="invNombre">Equipo verificado en inventario</p>
+  </header>
+
+  <div id="viewLoading" class="card center">
+    <div class="loading"><div class="spinner"></div>Cargando el registro del equipo…</div>
+  </div>
+
+  <div id="viewError" class="card hidden">
+    <div class="alert err" id="errorText"></div>
+    <p class="foot">Si llegaste aquí escaneando la etiqueta del equipo, revisa tu conexión e inténtalo de nuevo. Si el problema continúa, avisa al técnico de soporte.</p>
+  </div>
+
+  <div id="viewRecord" class="hidden">
+    <div class="card center">
+      <span class="badge pend" id="estadoBadge">—</span>
+      <div id="verificadoInfo" style="margin-top:10px; font-size:14px; color:var(--muted);"></div>
+    </div>
+    <div class="card">
+      <h2>Equipo</h2>
+      <div id="datosEquipo"></div>
+    </div>
+    <div class="card hidden" id="fotoCard">
+      <h2>Foto del equipo</h2>
+      <img class="foto" id="fotoEquipo" alt="Foto del equipo registrada en el inventario">
+    </div>
+  </div>
+
+  <p class="foot">Checklist de Soporte · Registro de solo lectura.<br>Este enlace viene del código QR de la etiqueta del equipo.</p>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="./firebase-config.js"></script>
+<script>
+(function(){
+  'use strict';
+  var $ = function(id){ return document.getElementById(id); };
+  var ESTADOS = {
+    verificado: ['✅ Verificado', 'ok'],
+    diferencia: ['⚠️ Diferencia de serie', 'warn'],
+    no_encontrado: ['🚫 No encontrado', 'err'],
+    pendiente: ['⏳ Falta verificar', 'pend']
+  };
+
+  function show(id){
+    ['viewLoading','viewError','viewRecord'].forEach(function(v){
+      $(v).classList.toggle('hidden', v !== id);
+    });
+  }
+  function showError(msg){
+    $('errorText').textContent = msg;
+    show('viewError');
+  }
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function fmtFechaHora(v){
+    if(!v) return '—';
+    try{
+      var d = (typeof v.toDate === 'function') ? v.toDate() : new Date(v);
+      if(isNaN(d.getTime())) return '—';
+      return d.toLocaleString('es-MX', {day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit'});
+    }catch(e){ return '—'; }
+  }
+  function render(d){
+    if(d.inventarioNombre){
+      $('invNombre').textContent = 'Inventario: ' + d.inventarioNombre +
+        (d.inventarioArea ? ' · ' + d.inventarioArea : '');
+    }
+    var est = ESTADOS[d.estado] || [d.estadoLabel || d.estado || '—', 'pend'];
+    var badge = $('estadoBadge');
+    badge.textContent = est[0];
+    badge.className = 'badge ' + est[1];
+    var info = [];
+    if(d.verificadoPor) info.push('Verificado por ' + d.verificadoPor);
+    if(d.verificadoEn) info.push(fmtFechaHora(d.verificadoEn));
+    $('verificadoInfo').textContent = info.join(' · ');
+
+    var filas = [
+      ['Equipo', d.equipo],
+      ['Tipo de hardware', d.tipoHardware],
+      ['Marca', d.marca],
+      ['Modelo', d.modelo],
+      ['Serie esperada', d.serieEsperada],
+      ['Serie capturada', d.serieCapturada],
+      ['No. de inventario', d.inventario],
+      ['Ubicación', d.ubicacion],
+      ['Responsable', d.responsable],
+      ['Observaciones', d.observaciones],
+      ['Inventario', d.inventarioNombre],
+      ['Fecha del inventario', d.inventarioFecha],
+      ['Área / sucursal', d.inventarioArea]
+    ].filter(function(f){ return f[1] != null && String(f[1]).trim() !== ''; });
+    $('datosEquipo').innerHTML = filas.map(function(f){
+      return '<div class="row"><span class="k">' + esc(f[0]) +
+        '</span><span class="v">' + esc(f[1]) + '</span></div>';
+    }).join('') || '<div class="row"><span class="v">Sin datos registrados.</span></div>';
+
+    if(typeof d.foto === 'string' && d.foto.indexOf('data:image/') === 0){
+      $('fotoEquipo').src = d.foto;
+      $('fotoCard').classList.remove('hidden');
+    }
+    show('viewRecord');
+  }
+
+  function init(){
+    var params = new URLSearchParams(window.location.search);
+    var token = params.get('t');
+    if(!token || !/^[A-Za-z0-9_-]{22}$/.test(token)){
+      showError('Falta el código del equipo en el enlace. Escanea de nuevo el QR completo de la etiqueta.');
+      return;
+    }
+    if(!window.FIREBASE_CONFIG || !window.firebase){
+      showError('No se pudo cargar el servicio de inventario. Revisa tu conexión e inténtalo de nuevo.');
+      return;
+    }
+    try{
+      if(!firebase.apps.length) firebase.initializeApp(window.FIREBASE_CONFIG);
+    }catch(e){
+      showError('No se pudo iniciar el servicio de inventario. Inténtalo de nuevo.');
+      return;
+    }
+    firebase.firestore().collection('inventarioPublico').doc(token).get()
+      .then(function(snap){
+        if(!snap.exists){
+          showError('No se encontró el registro de este equipo. Es posible que la etiqueta sea de un inventario eliminado o que aún no se sincronice.');
+          return;
+        }
+        render(snap.data() || {});
+      })
+      .catch(function(err){
+        if(err && err.code === 'permission-denied'){
+          showError('No tienes permiso para ver este registro. Avisa al técnico de soporte.');
+        }else{
+          showError('No se pudo cargar el registro. Revisa tu conexión e inténtalo de nuevo.');
+        }
+      });
+  }
+
+  if(document.readyState === 'loading'){
+    document.addEventListener('DOMContentLoaded', init);
+  }else{
+    init();
+  }
+})();
+</script>
+</body>
+</html>

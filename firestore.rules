@@ -60,6 +60,50 @@ service cloud.firestore {
       allow delete: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
     }
 
+    // Inventarios (2.5.37): cada analista solo ve sus inventarios
+    // (creadoPor propio, mismo patrón que /detectados/{id}); el admin
+    // ve todos. Los equipos viven en la subcolección items (un
+    // documento por equipo, con su foto comprimida) y llevan el
+    // creadoPor del dueño del inventario denormalizado, así las
+    // reglas de items no necesitan leer el documento padre. El admin
+    // puede crear/editar equipos en el inventario de un analista
+    // (el creadoPor del equipo sigue siendo el del dueño). El dueño
+    // de un inventario no cambia al actualizar.
+    match /inventarios/{id} {
+      allow list, get: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
+      allow create: if isActive() && request.resource.data.creadoPor == request.auth.uid;
+      allow update: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid)
+        && request.resource.data.creadoPor == resource.data.creadoPor;
+      allow delete: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
+
+      match /items/{itemId} {
+        allow list, get: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
+        allow create: if isActive() && (isAdmin() || request.resource.data.creadoPor == request.auth.uid);
+        allow update: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid)
+          && request.resource.data.creadoPor == resource.data.creadoPor;
+        allow delete: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
+      }
+    }
+
+    // Registro público para el QR de etiquetas de Inventarios
+    // (2.5.38): el id del documento es un token aleatorio de 128
+    // bits que solo conoce quien tiene la etiqueta o el enlace.
+    // Cualquiera con el token puede LEER ese único registro (get);
+    // listar la colección está prohibido, así no se pueden enumerar
+    // equipos. Solo el dueño (creadoPor) o el admin escriben/borran,
+    // y el dueño no cambia al actualizar.
+    match /inventarioPublico/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isActive() && (isAdmin()
+        || request.resource.data.creadoPor == request.auth.uid);
+      allow update: if isActive() && (isAdmin()
+        || resource.data.creadoPor == request.auth.uid)
+        && request.resource.data.creadoPor == resource.data.creadoPor;
+      allow delete: if isActive() && (isAdmin()
+        || resource.data.creadoPor == request.auth.uid);
+    }
+
     // Chat individual (1 a 1): solo los dos participantes pueden leer y
     // enviar mensajes; el mensaje debe llevar su propio uid como remitente
     // y a los dos participantes. Tampoco guarda historial: los mensajes

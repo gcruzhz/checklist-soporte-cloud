@@ -13,12 +13,6 @@
 <script src="cap-plugins/printer-plugin.js"></script>
 <script src="firebase-config.js"></script>
 <script src="cloud/firebase.bundle.js"></script>
-<script src="tecnico-ia/catalogo.js"></script>
-<script src="tecnico-ia/validador.js"></script>
-<script src="tecnico-ia/bucle.js"></script>
-<script src="tecnico-ia/prompt-ia.js"></script>
-<script src="tecnico-ia/sesion-tecnico-ia.js"></script>
-<script src="invgate/invgate-cliente.js"></script>
 <script src="ocr/tesseract.min.js"></script>
 <style>
   * { box-sizing: border-box; }
@@ -198,7 +192,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.36</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.39</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -286,8 +280,7 @@
       <button class="menu-btn dark" id="btnGoAcuse"><span class="ic">📄</span><span>Acuse Sistemas<small>acuse de recibido de documentos</small></span></button>
       <button class="menu-btn green" id="btnGoCarta"><span class="ic">📑</span><span>Carta Responsiva<small>resguardo de equipo de cómputo</small></span></button>
       <button class="menu-btn dark" id="btnGoSolucionar"><span class="ic">🛠️</span><span>Solucionar problemas<small>chat de ayuda para la PC</small></span></button>
-      <button class="menu-btn green" id="btnGoTecnicoIA"><span class="ic">🤖</span><span>Técnico IA<small id="tecnicoIASmall">diagnostica la PC, apruebas en el celular</small></span></button>
-      <button class="menu-btn dark" id="btnGoInvgate"><span class="ic">🎫</span><span>Tickets Invgate<small id="invgateSmall">seguimiento de tickets vinculados</small></span></button>
+      <button class="menu-btn green" id="btnGoInventarios"><span class="ic">📦</span><span>Inventarios<small>verifica equipos por serie o foto</small></span></button>
       <button class="menu-btn dark" id="btnGoRemoto"><span class="ic">👁️</span><span>Ver pantalla remota<small>solo ver, sin controlar</small></span></button>
     </div>
   </div>
@@ -448,7 +441,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.36</div>
+    <div class="line">Versión: 2.5.39</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -756,58 +749,91 @@
       </div>
     </div>
   </div>
-  <div id="viewTecnicoIA" hidden>
+  <div id="viewInventarios" hidden>
     <div class="card">
-      <b>🤖 Técnico IA</b>
-      <div class="share-note" id="tecnicoIANota">La PC se diagnostica con la IA y propone un arreglo seguro; <b>nada se ejecuta hasta que lo apruebes en tu celular</b>. Solo revisiones de solo lectura y arreglos de la lista segura: nunca comandos ni borrar archivos tuyos.</div>
+      <b>📦 Inventarios</b>
+      <div class="share-note">Crea un inventario, agrega los equipos a mano o sube un Excel con la lista, y ve verificando cada equipo con su serie (escrita o leída de una foto) o con foto del equipo. Al final genera el reporte de lo verificado y lo que falta.</div>
     </div>
-    <div class="panel" id="tecnicoIAPanelPC">
-      <b>Diagnosticar esta PC</b>
-      <div class="share-note" id="tecnicoIAPCNota">Cuéntame qué le pasa a esta computadora. Yo la reviso y te propongo un arreglo; lo apruebas en tu celular.</div>
-      <div class="row" style="margin-top:10px">
-        <input id="tecnicoIAProblema" type="text" placeholder="Escribe el problema… (ej. está lenta, no imprime)" maxlength="1000" style="flex:1">
-        <button class="btn-green" id="btnTecnicoIAIniciar">🔍 Diagnosticar esta PC</button>
+    <div class="panel">
+      <b>Nuevo inventario</b>
+      <div class="grid2">
+        <div class="field"><label>Nombre</label><input id="fInvNombre" placeholder="Inventario de sucursal…"></div>
+        <div class="field"><label>Fecha</label><input id="fInvFecha" type="date"></div>
+        <div class="field"><label>Área o sucursal</label><input id="fInvArea" placeholder="Sistemas / Sucursal…"></div>
       </div>
-      <div class="row">
-        <input id="tecnicoIATicket" type="text" inputmode="numeric" placeholder="N.º de ticket Invgate (opcional, ej. 6358)" maxlength="12" style="flex:1">
-      </div>
-      <div class="share-note">Si escribes el número, la sesión queda vinculada a ese ticket y desde su detalle podrás publicar «lo reviso», notas y la solución en Invgate (siempre con tu confirmación, nada automático).</div>
-      <div class="share-note" id="tecnicoIAEstado"></div>
+      <div class="actions"><button class="btn-green" id="btnInvCrear">➕ Crear inventario</button></div>
+    </div>
+    <div class="panel">
+      <b>Mis inventarios</b>
+      <div id="invLista"><div class="empty">Todavía no hay inventarios. Crea el primero arriba.</div></div>
+    </div>
+    <div class="panel" id="invDetallePanel" hidden>
+      <b id="invDetalleTitulo">Inventario</b>
+      <div class="share-note" id="invDetalleMeta"></div>
+      <div class="share-note" id="invAvance"></div>
       <div class="actions">
-        <button class="btn-danger" id="btnTecnicoIACancelar" hidden>Cancelar sesión</button>
+        <button class="btn-dark" id="btnInvReporteXlsx">📊 Reporte Excel</button>
+        <button class="btn-dark" id="btnInvReportePdf">📄 Reporte PDF</button>
+        <button class="btn-dark" id="btnInvReporteWa">💬 WhatsApp (PDF)</button>
+        <button class="btn-dark" id="btnInvReporteMail">✉️ Correo (PDF)</button>
       </div>
-    </div>
-    <div class="panel">
-      <b id="tecnicoIAListaTitulo">Sesiones</b>
-      <div class="share-note">Sin notificaciones push: las aprobaciones llegan en vivo solo con la app abierta. Si no reconoces una sesión, recházala.</div>
-      <div id="tecnicoIALista"><div class="empty">Cargando sesiones…</div></div>
-      <div id="tecnicoIADetalle"></div>
+      <div class="share-note">Etiquetas para rollo de impresora: Word con una etiqueta de 56 × 25 mm por página (REVISADO, fecha y hora, nombre de quien revisó y QR al registro del equipo).</div>
       <div class="actions">
-        <button class="btn-ghost" id="btnTecnicoIAVolver">← Volver a Inicio</button>
+        <select id="invEtiquetasAlcance" aria-label="Equipos para etiquetas">
+          <option value="verificados" selected>Solo verificados</option>
+          <option value="todos">Todos los equipos</option>
+        </select>
+        <button class="btn-green" id="btnInvEtiquetas">🏷️ Etiquetas Word</button>
       </div>
+      <b>Agregar equipo a mano</b>
+      <div class="grid2">
+        <div class="field"><label>Equipo / modelo</label><input id="fInvEqEquipo" placeholder="Laptop Dell Latitude 5420"></div>
+        <div class="field"><label>N.º de serie esperado</label><input id="fInvEqSerie" placeholder="Serie del equipo"></div>
+        <div class="field"><label>Ubicación</label><input id="fInvEqUbicacion" placeholder="Oficina / área"></div>
+        <div class="field"><label>Responsable</label><input id="fInvEqResponsable" placeholder="Quién lo tiene"></div>
+        <div class="field"><label>Tipo de hardware</label><select id="fInvEqTipo">
+          <option value="">Sin especificar</option>
+          <option>Computadora/Laptop</option>
+          <option>Impresora</option>
+          <option>Radio</option>
+          <option>Mochila</option>
+          <option>Mouse</option>
+          <option>Teclado</option>
+          <option>Escáner de pistola</option>
+          <option>Otro</option>
+        </select></div>
+        <div class="field" id="fInvEqTipoOtroWrap" hidden><label>Otro tipo (escríbelo)</label><input id="fInvEqTipoOtro" placeholder="Monitor, tablet, cargador…"></div>
+        <div class="field full"><label>Observaciones</label><textarea id="fInvEqObservaciones" rows="2" placeholder="Observaciones (opcional)…"></textarea></div>
+      </div>
+      <div class="actions"><button class="btn-green" id="btnInvEqAgregar">➕ Agregar equipo</button></div>
+      <b>Subir Excel con la lista de equipos</b>
+      <div class="share-note">Archivo .xlsx (o .csv) con encabezados como los de la plantilla: Serie, Tipo, Equipo, Marca, Modelo, Usuario, Ubicación, Estado y Observaciones (en cualquier orden; Tipo y Observaciones son opcionales y las columnas extra se ignoran). Si el Excel trae varias pestañas, se leen todas: cada pestaña es un tipo de equipo (p. ej. «Radios») y ese nombre se usa como tipo de sus equipos cuando la fila no trae columna Tipo; las pestañas sin encabezados (portada/instrucciones) se saltan. Se agregan los equipos que no estén ya en el inventario.</div>
+      <div class="actions"><button class="btn-dark" id="btnInvExcel">📥 Subir Excel</button><input type="file" id="fInvExcel" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden></div>
+      <div class="share-note" id="invExcelStatus"></div>
+      <b>Equipos a verificar</b>
+      <div class="actions" id="invFiltros">
+        <button class="btn-ghost btn-mini" data-inv-filtro="todos">Todos</button>
+        <button class="btn-ghost btn-mini" data-inv-filtro="pendiente">Faltan</button>
+        <button class="btn-ghost btn-mini" data-inv-filtro="verificado">Verificados</button>
+        <button class="btn-ghost btn-mini" data-inv-filtro="diferencia">Diferencias</button>
+        <button class="btn-ghost btn-mini" data-inv-filtro="no_encontrado">No encontrados</button>
+        <select id="invFiltroTipo" aria-label="Filtrar por tipo de hardware">
+          <option value="todos">Todos los tipos</option>
+          <option>Computadora/Laptop</option>
+          <option>Impresora</option>
+          <option>Radio</option>
+          <option>Mochila</option>
+          <option>Mouse</option>
+          <option>Teclado</option>
+          <option>Escáner de pistola</option>
+          <option>Otro</option>
+          <option value="__sin_tipo__">Sin tipo</option>
+        </select>
+      </div>
+      <div id="invItems"><div class="empty">Este inventario todavía no tiene equipos: agrégalos a mano o sube un Excel.</div></div>
+      <input type="file" id="fInvFoto" accept="image/*" hidden>
     </div>
-  </div>
-  <div id="viewInvgate" hidden>
-    <div class="card">
-      <b>🎫 Tickets Invgate</b>
-      <div class="share-note" id="invgateNota">Seguimiento de las sesiones Técnico IA vinculadas a un ticket. Publicar en Invgate siempre pide tu confirmación: nada se manda solo.</div>
-    </div>
-    <div class="panel">
-      <b>Tu correo en Invgate</b>
-      <div class="share-note">Se guarda solo en este dispositivo y sirve para publicar con tu nombre (autor del comentario) y para listar tus tickets.</div>
-      <div class="row" style="margin-top:10px"><input id="invgateCorreo" type="email" placeholder="tu.correo@empresa.com" style="flex:1"><button class="btn-dark" id="btnInvgateCorreoGuardar">Guardar</button></div>
-    </div>
-    <div class="panel">
-      <b>Sesiones con ticket vinculado</b>
-      <div id="invgateLista"><div class="empty">Cargando…</div></div>
-    </div>
-    <div class="panel">
-      <b>Mis tickets en Invgate</b>
-      <div class="share-note">Tickets abiertos asignados a tu correo, leídos en vivo de Invgate.</div>
-      <div class="actions"><button class="btn-ghost" id="btnInvgateMisTickets">🔄 Consultar mis tickets</button></div>
-      <div id="invgateMisTickets"></div>
-    </div>
-    <div class="actions"><button class="btn-ghost" id="btnInvgateVolver">← Volver a Inicio</button></div>
+    <div class="actions"><button class="btn-ghost" id="btnInvVolver">← Volver a Inicio</button></div>
   </div>
   <div id="viewRemoto" hidden>
     <div class="card">
@@ -867,16 +893,6 @@
       4. Abre el puerto 11434 solo en la red local (firewall del servidor).<br>
       5. Aquí arriba escribe la dirección (ej. http://192.168.1.50:11434 o el nombre/IP de Tailscale), pulsa «Probar conexión», elige el modelo y guarda.</div>
       <div class="share-note"><b>⚠️ Seguridad:</b> Ollama no pide contraseña: cualquiera que llegue al puerto puede usarlo. <b>No lo expongas a internet</b> (nada de abrir el puerto en el módem). Déjalo solo en la red local o accesible por Tailscale/VPN.</div>
-    </div>
-    <div class="panel">
-      <b>🎫 Tickets Invgate</b>
-      <div class="share-note">Conecta Checklist con Invgate Service Desk: vincular tickets a las sesiones Técnico IA, publicar «lo reviso», notas internas y la solución, y consultar si el usuario confirmó. El token se crea en Invgate en <b>Configuración → Integraciones → API</b> (pídelo a quien administre Invgate) y se pega aquí; nunca lo mandes por chat.</div>
-      <div class="field"><label>Instancia de Invgate</label><input id="fInvgateInstancia" placeholder="lapi-it.sd.cloud.invgate.net"></div>
-      <div class="field"><label>Usuario API</label><input id="fInvgateUsuario" placeholder="api"></div>
-      <div class="field"><label>Token de la API</label><input id="fInvgateToken" type="password" placeholder="Pega aquí el token (vacío = conservar el actual)"></div>
-      <div class="share-note" id="invgateStatus">Sin token guardado: Invgate está apagado hasta que guardes un token.</div>
-      <div class="actions"><button class="btn-ghost" id="btnInvgateProbar">Probar conexión</button><button class="btn-green" id="btnInvgateGuardar">Guardar</button><button class="btn-ghost" id="btnInvgateQuitar">Quitar token</button></div>
-      <div class="share-note"><b>⚠️ Aviso honesto:</b> igual que las claves de IA, el token guardado llega a los dispositivos del equipo (teléfonos y PCs con sesión iniciada) para poder llamar a Invgate. Usa un <b>token dedicado</b> para Checklist, no el de otra integración, y revócalo en Invgate si un equipo se pierde. Tras guardar, el token nunca se vuelve a mostrar completo aquí.</div>
     </div>
     <div class="panel">
       <b>🧩 Módulos</b>
@@ -2244,8 +2260,6 @@ async function renderUsuarios() {
     }
     loadAiKey().then(refreshAiStatus);
     refreshAiStatus();
-    loadInvgateConfig().then(refreshInvgateStatus);
-    refreshInvgateStatus();
     loadModulos();
     box.innerHTML = users.map(function (u) {
       var locked = !!(locks[u.uid] && locks[u.uid].locked);
@@ -2299,7 +2313,7 @@ async function onAuthChanged(user) {
     if (cloudMantUnsub) { cloudMantUnsub(); cloudMantUnsub = null; }
     if (cloudModulosUnsub) { cloudModulosUnsub(); cloudModulosUnsub = null; }
     if (cloudUserUnsub) { cloudUserUnsub(); cloudUserUnsub = null; }
-    tecnicoIADesuscribir();
+    invDesuscribir();
     mantenimientos = [];
     detectados = [];
     refreshDetectarBtn();
@@ -2446,9 +2460,8 @@ async function onAuthChanged(user) {
       if (cloudModulosUnsub) cloudModulosUnsub();
       cloudModulosUnsub = window.Cloud.subscribeModulos(function (d) { modulosAplicar(d); });
     }
-    // (285) Técnico IA: analista solo sus sesiones, admin todas.
-    tecnicoIASuscribir();
-    loadInvgateConfig();
+    // (287) Inventarios: analista solo los suyos, admin todos.
+    invSuscribir();
     loadModulos();
     startEquipo();
     render();
@@ -3055,7 +3068,7 @@ function concatBytes(parts) {
   parts.forEach(function (x) { out.set(x, off); off += x.length; });
   return out;
 }
-function zipStored(files) {
+function zipStored(files, mimeType) {
   var enc = new TextEncoder();
   var parts = [], central = [], offset = 0;
   var d = new Date();
@@ -3073,7 +3086,7 @@ function zipStored(files) {
   parts.push(centralBytes);
   offset += centralBytes.length;
   parts.push(concatBytes([enc.encode('PK\x05\x06'), u16(0), u16(0), u16(files.length), u16(files.length), u32(centralBytes.length), u32(centralStart), u16(0)]));
-  return new Blob(parts, { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  return new Blob(parts, { type: mimeType || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
 function xmlEsc(s) {
   return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -5316,7 +5329,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.36';
+  txt += 'Versión 2.5.39';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
@@ -5986,892 +5999,2099 @@ document.getElementById('dmChatBox').addEventListener('click', function (e) {
 });
 
 // =====================================================================
-// Técnico IA (285) — lógica www lista para pegar en el <script>
-// principal de checklist-cloud/www/index.html, tras el bloque de
-// «Solucionar problemas» (usa esc/showToast/showConfirm/askAI/
-// aiDisponible/cloudUser/cloudRole/technicianName ya definidos).
-// Requiere cargados antes (www/tecnico-ia/): catalogo.js,
-// validador.js, bucle.js, prompt-ia.js, sesion-tecnico-ia.js, y las
-// funciones Cloud.*TecnicoIA de cloud/firebase-tecnico-ia.js.
-// Parches de enganche (MODULOS, showVista, onAuthChanged, logout,
-// botón): ver www/PARCHES-index.md.
-//
-// En PC: crea la sesión, diagnostica con la IA (askAI: Ollama
-// servidor, respaldo Gemini/DeepSeek), propone y espera aprobación.
-// En celular: NO ejecuta nada; solo aprueba/rechaza y ve historial.
-// En Linux: lo solo-Windows se explica como no disponible.
+// Inventarios (287) — módulo nuevo que sustituye a Técnico IA y
+// Tickets Invgate (quitados a petición de Gerardo; sus
+// datos viejos quedan en Firestore, solo ya no se muestran).
+// Crear un inventario (nombre, fecha, área o sucursal), poblarlo a
+// mano o subiendo un Excel (.xlsx/.csv) parseado en la app, verificar
+// cada equipo con su serie (escrita o leída de una foto con el OCR
+// Tesseract que ya trae la app) o con foto del equipo, marcar
+// diferencias y no encontrados, y generar el reporte (Excel/PDF) de
+// lo verificado y lo que falta, compartible por WhatsApp o correo.
+// Sincronización: colección Firestore 'inventarios' con subcolección
+// 'items' (un documento por equipo: la foto comprimida a máx. 800 px
+// JPEG vive en el documento del equipo, lejos del límite de 1 MiB
+// por documento; el inventario guarda un resumen denormalizado para
+// mostrar el avance sin cargar los equipos). Cada analista ve sus
+// inventarios (creadoPor propio, patrón de detectados); el admin ve
+// todos. Offline: caché local en localStorage + pendienteSync que se
+// reintenta al abrir el módulo, igual que Acuses/Cartas, además de la
+// caché persistente de Firestore.
 // =====================================================================
-var cloudTecnicoIAUnsub = null;
-var tecnicoIASesiones = [];
-var tecnicoIASesionPC = null;      // sesión activa creada en esta PC
-var tecnicoIASeleccionada = null;  // id en detalle
-var tecnicoIAEventosUnsub = null;
-var tecnicoIAOcupado = false;
+var INV_LS_KEY = 'checklist-soporte-inventarios-v1';
+var inventarios = [];
+var invItemsPorInv = {};
+var invSeleccionado = null;
+var invFiltro = 'todos';
+var invFiltroTipo = 'todos';
+var invEditandoId = null;
+// Ids con el campo de observaciones en pantalla: solo de esos se lee
+// el valor al verificar (un equipo no renderizado conserva las suyas).
+var invObsEnPantalla = {};
+var cloudInvUnsub = null;
+var cloudInvItemsUnsub = null;
+var invFotoItemId = null;
+var INV_ESTADO_LABEL = { pendiente: 'Falta verificar', verificado: 'Verificado', diferencia: 'Diferencia de serie', no_encontrado: 'No encontrado' };
 
-function tecnicoIAEsPC() {
-  return !!(window.Desktop && typeof window.Desktop.tecnicoDiagnosticar === 'function' &&
-    typeof window.Desktop.tecnicoReparar === 'function');
+var INV_ETIQUETA_URL_BASE = 'https://checklist-soporte.web.app/inventario.html';
+// El QR no lleva el id (predecible) del equipo: lleva un token
+// aleatorio de 128 bits. La página pública lee solo el documento
+// inventarioPublico/<token>, una copia de solo lectura del registro
+// que se refresca cada vez que el equipo se sincroniza.
+function invTokenPublicoValido(t) {
+  return typeof t === 'string' && /^[A-Za-z0-9_-]{22}$/.test(t);
 }
-function tecnicoIACloudOk() {
-  return !!(CLOUD_ENABLED && cloudUser && window.Cloud &&
-    typeof window.Cloud.crearSesionTecnicoIA === 'function' &&
-    typeof window.Cloud.subscribeSesionesTecnicoIA === 'function');
-}
-function tecnicoIASesionMod() {
-  return window.TecnicoIA && window.TecnicoIA.sesion;
-}
-
-function tecnicoIAAbrir() {
-  var nota = document.getElementById('tecnicoIANota');
-  var panelPC = document.getElementById('tecnicoIAPanelPC');
-  var notaPC = document.getElementById('tecnicoIAPCNota');
-  var titulo = document.getElementById('tecnicoIAListaTitulo');
-  if (!tecnicoIACloudOk()) {
-    nota.textContent = 'El Técnico IA necesita sesión iniciada y la app actualizada (nube). Revisa tu conexión e inicia sesión.';
-  }
-  if (window.Desktop && !tecnicoIAEsPC()) {
-    // Escritorio viejo: la web es nueva pero el instalador no trae el ejecutor.
-    panelPC.hidden = false;
-    notaPC.textContent = 'Esta app de escritorio es anterior al Técnico IA: actualiza el instalador de la PC para diagnosticar y reparar. Mientras tanto, aquí solo ves y apruebas sesiones.';
-    document.getElementById('btnTecnicoIAIniciar').disabled = true;
-  } else if (!window.Desktop) {
-    // Celular: degradación clara, solo aprueba.
-    panelPC.hidden = true;
-    titulo.textContent = 'Aprobaciones e historial';
-    nota.innerHTML = 'Aquí <b>apruebas</b> los arreglos que la PC propone. En el celular no se diagnostica ni se ejecuta nada: el diagnóstico se inicia desde la app de escritorio de la PC. Revisa qué va a hacer y en qué equipo antes de aprobar; si no reconoces la sesión, recházala.';
+function invNuevoTokenPublico() {
+  var bytes = new Uint8Array(16);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
   } else {
-    panelPC.hidden = false;
-    document.getElementById('btnTecnicoIAIniciar').disabled = tecnicoIAOcupado;
-    if (window.Desktop.platform === 'linux') {
-      notaPC.textContent = 'Esta PC es Linux: reviso red, impresoras, servicios, disco, CPU/RAM, arranque, eventos y batería, y puedo vaciar la caché DNS, limpiar temporales y imprimir página de prueba. Lo de Windows (SFC, DISM, Defender, BitLocker, reiniciar servicios…) no está disponible aquí y te lo diré claro.';
-    }
+    for (var i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
   }
-  tecnicoIARenderLista();
+  var bin = '';
+  bytes.forEach(function (b) { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function invAsegurarTokenPublico(item) {
+  if (!invTokenPublicoValido(item.publicToken)) item.publicToken = invNuevoTokenPublico();
+  return item.publicToken;
+}
+function invUrlPublica(item) {
+  return INV_ETIQUETA_URL_BASE + '?t=' + invAsegurarTokenPublico(item);
+}
+// Tipo de hardware (289): opciones del selector; «Otro» guarda el
+// texto libre tal cual (p. ej. Monitor). Los equipos viejos sin tipo
+// se muestran sin tipo. En el registro público va como tipoHardware,
+// porque `tipo` ya es el discriminador 'inventario-equipo'.
+var INV_TIPOS_HARDWARE = ['Computadora/Laptop', 'Impresora', 'Radio',
+  'Mochila', 'Mouse', 'Teclado', 'Escáner de pistola', 'Otro'];
+function invNormalizarTipoHardware(v) {
+  var raw = String(v == null ? '' : v).trim();
+  if (!raw) return '';
+  var n = raw.toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  var compacto = n.replace(/ /g, '');
+  if (n.indexOf('escaner') !== -1 || n.indexOf('scanner') !== -1 ||
+      n.indexOf('pistola') !== -1) return 'Escáner de pistola';
+  if (n.indexOf('impresora') !== -1 || n.indexOf('printer') !== -1 ||
+      n.indexOf('multifuncional') !== -1) return 'Impresora';
+  if (n.indexOf('mochila') !== -1) return 'Mochila';
+  if (n.indexOf('radio') !== -1) return 'Radio';
+  if (n.indexOf('mouse') !== -1 || n.indexOf('raton') !== -1) return 'Mouse';
+  if (n.indexOf('teclado') !== -1 || n.indexOf('keyboard') !== -1) return 'Teclado';
+  if (n.indexOf('computadora') !== -1 || n.indexOf('laptop') !== -1 ||
+      n.indexOf('notebook') !== -1 || n.indexOf('desktop') !== -1 ||
+      compacto === 'pc' || compacto === 'cpu') return 'Computadora/Laptop';
+  if (compacto === 'otro' || compacto === 'otra') return 'Otro';
+  return raw;
+}
+// Tipo desde el nombre de la pestaña (289, multi-pestaña): cada
+// pestaña del reporte es un tipo de equipo. Si el nombre coincide
+// con un tipo conocido (minúsculas/acentos/singular-plural) se usa
+// el tipo normalizado; si no está en la lista, se conserva el
+// nombre de la pestaña como tipo libre (Otro con ese texto, con
+// singular ligero: Monitores -> Monitor). Los nombres genéricos de
+// hoja (Inventario, Hoja1, Sheet1, Equipos, Lista…) no fuerzan
+// ningún tipo. La columna Tipo de la fila siempre manda: esto solo
+// es el tipo por defecto de la hoja.
+function invSingularTipoHoja(nombre) {
+  if (/\s/.test(nombre)) return nombre;
+  if (/(?:ch|sh|x)es$/i.test(nombre)) return nombre.slice(0, -2);
+  if (/(?:ores|ares|eres)$/i.test(nombre) && nombre.length > 5) {
+    return nombre.slice(0, -2);
+  }
+  if (/s$/i.test(nombre) && !/ss$/i.test(nombre) && nombre.length > 3) {
+    return nombre.slice(0, -1);
+  }
+  return nombre;
+}
+function invTipoDesdeNombreHoja(nombre) {
+  var limpio = String(nombre == null ? '' : nombre).trim().replace(/\s+/g, ' ');
+  if (!limpio) return '';
+  var norm = limpio.toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  var compacto = norm.replace(/[^a-z0-9]/g, '');
+  if (/^(inventarios?|hoja\d*|sheet\d*|equipos?|lista|listado|datos|general|resumen|portada|instrucciones|indice|contenido|principal)$/
+      .test(compacto)) return '';
+  var mapa = {
+    computadora: 'Computadora/Laptop', computadoras: 'Computadora/Laptop',
+    laptop: 'Computadora/Laptop', laptops: 'Computadora/Laptop',
+    notebook: 'Computadora/Laptop', notebooks: 'Computadora/Laptop',
+    pc: 'Computadora/Laptop', pcs: 'Computadora/Laptop',
+    desktop: 'Computadora/Laptop', desktops: 'Computadora/Laptop',
+    impresora: 'Impresora', impresoras: 'Impresora',
+    printer: 'Impresora', printers: 'Impresora',
+    multifuncional: 'Impresora', multifuncionales: 'Impresora',
+    radio: 'Radio', radios: 'Radio',
+    mochila: 'Mochila', mochilas: 'Mochila',
+    mouse: 'Mouse', mouses: 'Mouse', raton: 'Mouse', ratones: 'Mouse',
+    teclado: 'Teclado', teclados: 'Teclado',
+    keyboard: 'Teclado', keyboards: 'Teclado',
+    escaner: 'Escáner de pistola', escaneres: 'Escáner de pistola',
+    scanner: 'Escáner de pistola', scanners: 'Escáner de pistola',
+    pistola: 'Escáner de pistola', pistolas: 'Escáner de pistola'
+  };
+  var tipos = [];
+  norm.split(/[^a-z0-9]+/).forEach(function (token) {
+    var tipo = mapa[token];
+    if (tipo && tipos.indexOf(tipo) === -1) tipos.push(tipo);
+  });
+  if (tipos.length === 1) return tipos[0];
+  return invSingularTipoHoja(limpio);
+}
+function invTipoHardwareDe(item) {
+  if (!item) return '';
+  var t = item.tipoHardware || '';
+  if (!t && item.tipo && item.tipo !== 'inventario-equipo') t = item.tipo;
+  return invNormalizarTipoHardware(t);
+}
+function invTipoHardwareOpcionesHtml(actual) {
+  var tipo = invNormalizarTipoHardware(actual);
+  var esLibre = !!tipo && INV_TIPOS_HARDWARE.indexOf(tipo) === -1;
+  var html = '<option value=""' + (!tipo ? ' selected' : '') + '>Sin especificar</option>';
+  INV_TIPOS_HARDWARE.forEach(function (op) {
+    var sel = (op === tipo || (op === 'Otro' && esLibre)) ? ' selected' : '';
+    html += '<option' + sel + '>' + esc(op) + '</option>';
+  });
+  return html;
+}
+// Lee el selector de tipo (+ texto de «Otro») de un formulario.
+function invLeerTipoHardware(selId, otroId) {
+  var sel = document.getElementById(selId);
+  var valor = sel ? String(sel.value || '').trim() : '';
+  if (valor === 'Otro') {
+    var otro = document.getElementById(otroId);
+    var texto = otro ? String(otro.value || '').trim() : '';
+    return texto ? invNormalizarTipoHardware(texto) : 'Otro';
+  }
+  return invNormalizarTipoHardware(valor);
+}
+// Observaciones (289): si viene un valor se aplica; si no, se lee el
+// campo de la tarjeta cuando está en pantalla (al verificar).
+function invAplicarObservaciones(item, observaciones) {
+  if (observaciones !== undefined && observaciones !== null) {
+    item.observaciones = String(observaciones).trim();
+    return;
+  }
+  if (invObsEnPantalla[item.id]) {
+    var el = document.getElementById('invObs-' + item.id);
+    if (el) item.observaciones = String(el.value || '').trim();
+  }
+}
+function invRegistroPublico(inv, item) {
+  return {
+    tipo: 'inventario-equipo',
+    inventarioId: inv ? inv.id : '',
+    itemId: item.id || '',
+    inventarioNombre: inv ? (inv.nombre || '') : '',
+    inventarioFecha: inv ? (inv.fecha || '') : '',
+    inventarioArea: inv ? (inv.area || '') : '',
+    equipo: item.equipo || '', tipoHardware: invTipoHardwareDe(item),
+    marca: item.marca || '', modelo: item.modelo || '',
+    serieEsperada: item.serieEsperada || '', serieCapturada: item.serieCapturada || '',
+    inventario: item.inventario || '', ubicacion: item.ubicacion || '',
+    responsable: item.responsable || '', observaciones: item.observaciones || '',
+    estado: item.estado || 'pendiente',
+    estadoLabel: INV_ESTADO_LABEL[item.estado] || item.estado || '',
+    verificadoPor: item.verificadoPor || '', verificadoEn: item.verificadoEn || null,
+    foto: item.foto || '',
+    creadoPor: item.creadoPor || (inv ? inv.creadoPor : '') ||
+      (typeof cloudUser !== 'undefined' && cloudUser ? cloudUser.uid : '') || '',
+    updatedAt: Date.now()
+  };
+}
+function invIniciales(nombre) {
+  var limpio = String(nombre || '').split('@')[0]
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  var partes = limpio.split(/[^A-Za-z]+/).filter(Boolean);
+  if (!partes.length) return '—';
+  return partes.slice(0, 2).map(function (x) { return x.charAt(0).toUpperCase(); }).join('.') + '.';
+}
+// Nombre para la etiqueta (289): primer nombre de quien verificó en
+// mayúsculas (GERARDO). Si no hay nombre guardado (vacío o solo un
+// correo, p. ej. gerardo.cruz@…), respaldo a las iniciales (G.C.).
+function invNombreEtiqueta(nombre) {
+  var limpio = String(nombre || '').trim();
+  if (!limpio) return invIniciales(nombre);
+  var sinCorreo = limpio.replace(/<[^>]*>/g, ' ').trim();
+  if (!sinCorreo || (sinCorreo.indexOf('@') !== -1 &&
+      !/\s/.test(sinCorreo))) return invIniciales(nombre);
+  var primero = sinCorreo.split(/\s+/)[0]
+    .replace(/^[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/, '')
+    .replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ'-]+$/, '');
+  if (!/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(primero)) return invIniciales(nombre);
+  return primero.toUpperCase();
+}
+// Tamaño del nombre en la etiqueta 56 × 25: la columna de texto mide
+// ~34 mm; un nombre largo baja de tamaño para que quepa en una línea.
+function invNombreEtiquetaPt(nombre) {
+  var n = String(nombre || '').length;
+  if (n <= 8) return 10;
+  if (n <= 10) return 9;
+  if (n <= 12) return 8;
+  if (n <= 15) return 7;
+  return 6.5;
+}
+function invFechaHoraEtiqueta(ts) {
+  var d = fechaDe(ts);
+  if (!d) return '—';
+  function p(n) { return (n < 10 ? '0' : '') + n; }
+  return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear() +
+    ' · ' + p(d.getHours()) + ':' + p(d.getMinutes());
 }
 
-function tecnicoIASuscribir() {
-  if (!tecnicoIACloudOk()) return;
-  if (cloudTecnicoIAUnsub) cloudTecnicoIAUnsub();
-  cloudTecnicoIAUnsub = window.Cloud.subscribeSesionesTecnicoIA(function (docs) {
-    var mod = tecnicoIASesionMod();
-    tecnicoIASesiones = (docs || []).filter(function (s) {
-      return !mod || mod.esSesionVisiblePara(
-        s, cloudUser ? cloudUser.uid : null, cloudRole === 'admin');
+function invCargarLocal() {
+  try {
+    var raw = localStorage.getItem(INV_LS_KEY);
+    if (!raw) return;
+    var d = JSON.parse(raw);
+    if (d && Array.isArray(d.inventarios)) inventarios = d.inventarios;
+    if (d && d.items && typeof d.items === 'object') invItemsPorInv = d.items;
+  } catch (e) { /* caché corrupta: se ignora */ }
+}
+function invGuardarLocal() {
+  try {
+    localStorage.setItem(INV_LS_KEY, JSON.stringify({ inventarios: inventarios, items: invItemsPorInv }));
+    return;
+  } catch (e) { /* puede ser cuota llena por las fotos: reintentar sin fotos */ }
+  try {
+    var sinFotos = {};
+    Object.keys(invItemsPorInv).forEach(function (k) {
+      sinFotos[k] = (invItemsPorInv[k] || []).map(function (it) {
+        var c = Object.assign({}, it); delete c.foto; return c;
+      });
     });
-    tecnicoIAActualizarTarjeta();
-    invgateActualizarTarjeta();
-    var vista = document.getElementById('viewTecnicoIA');
-    if (vista && !vista.hidden) tecnicoIARenderLista();
-    var vistaInv = document.getElementById('viewInvgate');
-    if (vistaInv && !vistaInv.hidden) invgateRenderSeguimiento();
+    localStorage.setItem(INV_LS_KEY, JSON.stringify({ inventarios: inventarios, items: sinFotos }));
+  } catch (e2) { /* sin almacenamiento: queda en memoria */ }
+}
+function invFind(id) {
+  var f = null;
+  inventarios.forEach(function (x) { if (x.id === id) f = x; });
+  return f;
+}
+function invItemsDe(invId) { return invItemsPorInv[invId] || []; }
+function invItemFind(invId, itemId) {
+  var f = null;
+  invItemsDe(invId).forEach(function (x) { if (x.id === itemId) f = x; });
+  return f;
+}
+function invResumen(items) {
+  var r = { total: (items || []).length, verificados: 0, diferencias: 0, noEncontrados: 0, pendientes: 0 };
+  (items || []).forEach(function (it) {
+    if (it.estado === 'verificado') r.verificados++;
+    else if (it.estado === 'diferencia') r.diferencias++;
+    else if (it.estado === 'no_encontrado') r.noEncontrados++;
+    else r.pendientes++;
+  });
+  r.revisados = r.verificados + r.diferencias + r.noEncontrados;
+  return r;
+}
+function invAvanceTexto(r) {
+  if (!r || !r.total) return 'Sin equipos todavía.';
+  return 'Verificados ' + r.verificados + ' de ' + r.total +
+    ' · faltan ' + r.pendientes +
+    (r.diferencias ? ' · ⚠️ diferencias ' + r.diferencias : '') +
+    (r.noEncontrados ? ' · no encontrados ' + r.noEncontrados : '');
+}
+function invDocNube(x) { var c = Object.assign({}, x); delete c.pendienteSync; return c; }
+function invCloudOk() {
+  return !!(CLOUD_ENABLED && cloudUser && window.Cloud && window.Cloud.upsertInventario);
+}
+async function invSubirInventario(inv) {
+  if (!invCloudOk() || !inv) return true;
+  try {
+    await window.Cloud.upsertInventario(invDocNube(inv));
+    inv.pendienteSync = false;
+    invGuardarLocal();
+    return true;
+  } catch (e) {
+    inv.pendienteSync = true;
+    invGuardarLocal();
+    return false;
+  }
+}
+async function invSubirItem(inv, item) {
+  if (!inv || !item) return false;
+  if (!invCloudOk() || !window.Cloud.upsertInventarioItem) {
+    // Sin nube no se subió nada: queda pendiente de verdad. Antes esto
+    // devolvía true y el equipo se daba por sincronizado aunque su
+    // registro público (el del QR) nunca se hubiera creado.
+    if (CLOUD_ENABLED) item.pendienteSync = true;
+    invGuardarLocal();
+    return false;
+  }
+  try {
+    await window.Cloud.upsertInventarioItem(inv.id, invDocNube(item));
+    if (invTokenPublicoValido(item.publicToken)) {
+      // Con token (QR ya generado o por imprimir) el registro público
+      // es obligatorio: si el bundle no trae la función, es un fallo
+      // de sincronización, no un éxito silencioso.
+      if (!window.Cloud.upsertInventarioPublico) {
+        throw new Error('upsertInventarioPublico no disponible');
+      }
+      await window.Cloud.upsertInventarioPublico(item.publicToken, invRegistroPublico(inv, item));
+    }
+    item.pendienteSync = false;
+    invGuardarLocal();
+    return true;
+  } catch (e) {
+    item.pendienteSync = true;
+    invGuardarLocal();
+    return false;
+  }
+}
+// Garantía del QR al generar etiquetas (289): cada equipo etiquetado
+// queda con token (también los verificados antes de que existieran
+// las etiquetas, sin publicToken) y con su registro público
+// inventarioPublico/<token> creado/refrescado ANTES de entregar el
+// Word, incluidos los que aún no se habían sincronizado. Si no hay
+// conexión, quedan pendienteSync con el mismo token impreso (la
+// fusión con la nube ya no lo borra) y se avisa en la UI: el QR se
+// activa en cuanto el equipo sincronice.
+async function invAsegurarRegistrosPublicos(inv, items) {
+  var lista = items || [];
+  lista.forEach(function (it) {
+    invAsegurarTokenPublico(it);
+    if (!it.creadoPor && inv && inv.creadoPor) it.creadoPor = inv.creadoPor;
+    if (!it.creadoPor && cloudUser) it.creadoPor = cloudUser.uid;
+    it.pendienteSync = true;
+  });
+  invGuardarLocal();
+  var sincronizados = 0;
+  if (invCloudOk()) {
+    for (var i = 0; i < lista.length; i++) {
+      if (await invSubirItem(inv, lista[i])) sincronizados++;
+    }
+    await invSubirInventario(inv);
+  }
+  return { sincronizados: sincronizados,
+    pendientes: lista.length - sincronizados };
+}
+// Tras tocar un equipo: resumen del inventario + guardar local + nube.
+function invTocar(inv, item) {
+  if (inv) {
+    inv.resumen = invResumen(invItemsDe(inv.id));
+    inv.updatedAt = Date.now();
+  }
+  invGuardarLocal();
+  if (item) invSubirItem(inv, item);
+  if (inv) invSubirInventario(inv);
+}
+async function invReintentarPendientes() {
+  if (!invCloudOk()) return;
+  for (var i = 0; i < inventarios.length; i++) {
+    var inv = inventarios[i];
+    var items = invItemsDe(inv.id);
+    for (var j = 0; j < items.length; j++) {
+      if (items[j].pendienteSync) await invSubirItem(inv, items[j]);
+    }
+    if (inv.pendienteSync) await invSubirInventario(inv);
+  }
+}
+function invMergeInventarios(docs) {
+  var locales = {};
+  inventarios.forEach(function (inv) { locales[inv.id] = inv; });
+  var ids = {};
+  var out = (docs || []).map(function (d) {
+    ids[d.id] = true;
+    // Un inventario local pendiente de sincronizar manda sobre la
+    // copia vieja de la nube hasta que suba.
+    var local = locales[d.id];
+    return (local && local.pendienteSync) ? local : d;
+  });
+  inventarios.forEach(function (inv) { if (!ids[inv.id]) out.push(inv); });
+  out.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+  return out;
+}
+function invMergeItems(invId, docs) {
+  var locales = {};
+  invItemsDe(invId).forEach(function (it) { locales[it.id] = it; });
+  var ids = {};
+  var out = (docs || []).map(function (d) {
+    ids[d.id] = true;
+    var local = locales[d.id];
+    if (!local) return d;
+    // Un equipo local pendiente de sincronizar manda sobre la copia
+    // vieja de la nube. Antes el snapshot lo reemplazaba y se perdían
+    // el publicToken recién asignado y el pendienteSync: la etiqueta
+    // ya impresa apuntaba a un token que nunca se subía y su QR caía
+    // en «No se encontró el registro de este equipo».
+    if (local.pendienteSync) return local;
+    // Token impreso que la nube aún no conoce: se conserva y se
+    // marca pendiente para que el registro público se cree al subir.
+    if (invTokenPublicoValido(local.publicToken) &&
+        d.publicToken !== local.publicToken) {
+      var copia = Object.assign({}, d,
+        { publicToken: local.publicToken, pendienteSync: true });
+      return copia;
+    }
+    return d;
+  });
+  invItemsDe(invId).forEach(function (it) { if (!ids[it.id]) out.push(it); });
+  out.sort(function (a, b) { return (a.createdAt || 0) - (b.createdAt || 0); });
+  return out;
+}
+function invSuscribir() {
+  if (!CLOUD_ENABLED || !window.Cloud || !window.Cloud.subscribeInventarios) return;
+  if (cloudInvUnsub) return;
+  cloudInvUnsub = window.Cloud.subscribeInventarios(function (docs) {
+    inventarios = invMergeInventarios(docs);
+    invGuardarLocal();
+    invRenderLista();
+    invRenderDetalleMeta();
   }, cloudRole === 'admin' ? null : (cloudUser ? cloudUser.uid : null));
 }
-function tecnicoIADesuscribir() {
-  if (cloudTecnicoIAUnsub) { cloudTecnicoIAUnsub(); cloudTecnicoIAUnsub = null; }
-  if (tecnicoIAEventosUnsub) { tecnicoIAEventosUnsub(); tecnicoIAEventosUnsub = null; }
-  tecnicoIASesiones = [];
-  tecnicoIASeleccionada = null;
-  invgateEventosCache = {}; invgateRefrescos = {};
-}
-function tecnicoIAActualizarTarjeta() {
-  var small = document.getElementById('tecnicoIASmall');
-  if (!small) return;
-  var pendientes = tecnicoIASesiones.filter(function (s) {
-    return s.estado === 'esperandoAprobacion';
-  }).length;
-  small.textContent = pendientes
-    ? '⏳ ' + pendientes + ' arreglo(s) esperando tu aprobación'
-    : 'diagnostica la PC, apruebas en el celular';
-}
-
-function tecnicoIAFecha(ms) {
-  var mod = tecnicoIASesionMod();
-  var t = mod ? mod.aMs(ms) : null;
-  if (!t) return '';
-  var d = new Date(t);
-  return d.toLocaleDateString() + ' ' + d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-}
-function tecnicoIARiesgoHtml(p) {
-  var mod = tecnicoIASesionMod();
-  var etiqueta = (mod && mod.ETIQUETAS_RIESGO[p.riesgo]) || ('Riesgo ' + p.riesgo);
-  var clase = p.riesgo === 'alto' ? 'b-prep' : (p.riesgo === 'medio' ? 'b-prep' : 'b-listo');
-  var html = '<span class="badge ' + clase + '">' + esc(etiqueta) + '</span> ';
-  if (p.requiereAdmin) html += '<span class="badge b-prep">Pide permiso de administrador en la PC</span> ';
-  if (p.reinicio === 'posible') html += '<span class="badge b-prep">Puede pedir reinicio</span> ';
-  if (p.reinicio === 'si') html += '<span class="badge b-prep">Requiere reinicio</span> ';
-  if (p.puntoRestauracion) html += '<span class="badge b-listo">Crea punto de restauración antes</span> ';
-  return html;
-}
-function tecnicoIAPropuestaHtml(s) {
-  var p = s.propuesta;
-  if (!p) return '';
-  var equipo = s.equipo || {};
-  var donde = equipo.hostname || equipo.machineId || 'la PC';
-  var html = '<div><b>' + esc(p.etiqueta) + '</b> en <b>' + esc(donde) + '</b>' +
-    (cloudRole === 'admin' && s.creadoPorNombre
-      ? ' · propuesto por ' + esc(s.creadoPorNombre) : '') + '</div>' +
-    '<div class="share-note">' + esc(p.descripcion || '') + '</div>' +
-    (p.motivoIA ? '<div class="share-note">Motivo de la IA: ' + esc(p.motivoIA) + '</div>' : '') +
-    '<div>' + tecnicoIARiesgoHtml(p) + '</div>';
-  (p.advertencias || []).forEach(function (a) {
-    html += '<div class="share-note">⚠️ ' + esc(a) + '</div>';
+function invSuscribirItems(invId) {
+  if (cloudInvItemsUnsub) { cloudInvItemsUnsub(); cloudInvItemsUnsub = null; }
+  if (!CLOUD_ENABLED || !window.Cloud || !window.Cloud.subscribeInventarioItems || !invId) return;
+  cloudInvItemsUnsub = window.Cloud.subscribeInventarioItems(invId, function (docs) {
+    invItemsPorInv[invId] = invMergeItems(invId, docs);
+    var inv = invFind(invId);
+    if (inv) inv.resumen = invResumen(invItemsPorInv[invId]);
+    invGuardarLocal();
+    invRenderLista();
+    invRenderDetalle();
   });
-  var params = p.parametros || {};
-  var claves = Object.keys(params).filter(function (k) { return params[k] !== null; });
-  if (claves.length) {
-    html += '<div class="share-note">' + claves.map(function (k) {
-      return esc(k) + ': ' + esc(String(params[k]));
-    }).join(' · ') + '</div>';
-  }
-  return html;
 }
-
-function tecnicoIASesionHtml(s) {
-  var mod = tecnicoIASesionMod();
-  var etiqueta = (mod && mod.ETIQUETAS_ESTADO[s.estado]) || s.estado;
-  var html = '<div class="card" style="box-shadow:none;border:1px solid #e3e8df">' +
-    '<div><span class="badge ' + (s.estado === 'esperandoAprobacion' ? 'b-prep' : 'b-listo') + '">' +
-    esc(etiqueta) + '</span> <span class="share-note">' + esc(tecnicoIAFecha(s.creadoEn)) +
-    (cloudRole === 'admin' && s.creadoPorNombre ? ' · ' + esc(s.creadoPorNombre) : '') +
-    '</span></div>' +
-    '<div>' + esc(s.problema || '') + '</div>' + invgateTicketHtml(s);
-  if (s.estado === 'esperandoAprobacion') {
-    html += tecnicoIAPropuestaHtml(s);
-    var restante = mod ? mod.tiempoRestanteMs(s) : null;
-    if (restante !== null) {
-      html += '<div class="share-note">' + (restante > 0
-        ? 'Vence en ' + Math.max(1, Math.round(restante / 60000)) + ' minuto(s) sin aprobación.'
-        : 'Ya venció: no se puede aprobar.') + '</div>';
+function invDesuscribir() {
+  if (cloudInvUnsub) { cloudInvUnsub(); cloudInvUnsub = null; }
+  if (cloudInvItemsUnsub) { cloudInvItemsUnsub(); cloudInvItemsUnsub = null; }
+}
+function invAbrir() {
+  var f = document.getElementById('fInvFecha');
+  if (f && !f.value) f.value = hoyISO();
+  invSuscribir();
+  invRenderLista();
+  invRenderDetalle();
+  invReintentarPendientes();
+}
+function invCrear(nombre, fecha, area) {
+  nombre = String(nombre == null ? (document.getElementById('fInvNombre') || {}).value || '' : nombre).trim();
+  fecha = String(fecha == null ? (document.getElementById('fInvFecha') || {}).value || '' : fecha).trim() || hoyISO();
+  area = String(area == null ? (document.getElementById('fInvArea') || {}).value || '' : area).trim();
+  if (!nombre) { showToast('Escribe el nombre del inventario.'); return null; }
+  var inv = {
+    id: uid(), nombre: nombre, fecha: fecha, area: area,
+    creadoPor: cloudUser ? cloudUser.uid : '',
+    creadoPorNombre: technicianName(),
+    createdAt: Date.now(), updatedAt: Date.now(),
+    resumen: invResumen([]), pendienteSync: true
+  };
+  inventarios.unshift(inv);
+  invItemsPorInv[inv.id] = [];
+  invGuardarLocal();
+  invSubirInventario(inv);
+  invSeleccionar(inv.id);
+  invRenderLista();
+  return inv;
+}
+function invSeleccionar(id) {
+  invSeleccionado = id;
+  invFiltro = 'todos';
+  invFiltroTipo = 'todos';
+  invEditandoId = null;
+  var filtroTipoEl = document.getElementById('invFiltroTipo');
+  if (filtroTipoEl) filtroTipoEl.value = 'todos';
+  invSuscribirItems(id);
+  invRenderLista();
+  invRenderDetalle();
+}
+async function invEliminarInventario(id) {
+  var inv = invFind(id);
+  if (!inv) return false;
+  var itemsBorrar = invItemsDe(id).slice();
+  inventarios = inventarios.filter(function (x) { return x.id !== id; });
+  delete invItemsPorInv[id];
+  if (invSeleccionado === id) { invSeleccionado = null; invSuscribirItems(null); }
+  invGuardarLocal();
+  invRenderLista();
+  invRenderDetalle();
+  if (invCloudOk() && window.Cloud.deleteInventarioPublico) {
+    for (var i = 0; i < itemsBorrar.length; i++) {
+      if (invTokenPublicoValido(itemsBorrar[i].publicToken)) {
+        try { await window.Cloud.deleteInventarioPublico(itemsBorrar[i].publicToken); } catch (e) {}
+      }
     }
-    html += '<div class="actions">' +
-      '<button class="btn-green" data-tia-aprobar="' + esc(s.id) + '">✅ Aprobar y ejecutar</button>' +
-      '<button class="btn-danger" data-tia-rechazar="' + esc(s.id) + '">✖️ Rechazar</button>' +
-      '</div>';
   }
-  if (s.estado === 'terminada' && s.ejecucion) {
-    html += '<div class="share-note">Listo ✓ ' + esc(s.ejecucion.mensaje || '') + '</div>';
+  if (invCloudOk() && window.Cloud.deleteInventario) {
+    try { await window.Cloud.deleteInventario(id); } catch (e) { /* queda en la nube; se puede borrar desde la consola */ }
   }
-  if (s.estado === 'errorEjecucion' && s.ejecucion) {
-    html += '<div class="share-note">No se pudo: ' + esc(s.ejecucion.error || s.ejecucion.mensaje || '') + '</div>';
-  }
-  if (s.estado === 'expirada') {
-    html += '<div class="share-note">Venció sin aprobación: no se hizo ningún cambio. Vuelve a diagnosticar desde la PC si lo necesitas.</div>';
-  }
-  html += '<div class="actions"><button class="btn-ghost btn-mini" data-tia-detalle="' +
-    esc(s.id) + '">' + (tecnicoIASeleccionada === s.id ? 'Ocultar detalle' : 'Ver detalle e historial') +
-    '</button></div></div>';
-  return html;
+  return true;
 }
-
-function tecnicoIARenderLista() {
-  var box = document.getElementById('tecnicoIALista');
-  if (!box) return;
-  if (!tecnicoIACloudOk()) {
-    box.innerHTML = '<div class="empty">Inicia sesión para ver las sesiones.</div>';
-    return;
-  }
-  var mod = tecnicoIASesionMod();
-  var grupos = mod ? mod.agruparSesiones(tecnicoIASesiones)
-    : { esperando: [], enCurso: [], terminadas: tecnicoIASesiones };
-  if (!tecnicoIASesiones.length) {
-    box.innerHTML = '<div class="empty">No hay arreglos esperando tu aprobación.' +
-      (window.Desktop ? '' : ' Inicia el diagnóstico desde la app de escritorio de la PC.') + '</div>';
-    return;
-  }
-  var html = '';
-  if (grupos.esperando.length) {
-    html += '<h3 class="det-seccion">⏳ Esperando aprobación (' + grupos.esperando.length + ')</h3>' +
-      grupos.esperando.map(tecnicoIASesionHtml).join('');
-  }
-  if (grupos.enCurso.length) {
-    html += '<h3 class="det-seccion">En curso (' + grupos.enCurso.length + ')</h3>' +
-      grupos.enCurso.map(tecnicoIASesionHtml).join('');
-  }
-  if (grupos.terminadas.length) {
-    html += '<h3 class="det-seccion">Terminadas (' + grupos.terminadas.length + ')</h3>' +
-      grupos.terminadas.map(tecnicoIASesionHtml).join('');
-  }
-  box.innerHTML = html;
+function invNuevoItem(inv, datos) {
+  datos = datos || {};
+  return {
+    id: uid(),
+    equipo: String(datos.equipo || '').trim(),
+    tipoHardware: invNormalizarTipoHardware(datos.tipoHardware || datos.tipo),
+    serieEsperada: String(datos.serieEsperada || datos.serie || '').trim(),
+    ubicacion: String(datos.ubicacion || '').trim(),
+    responsable: String(datos.responsable || '').trim(),
+    inventario: String(datos.inventario || '').trim(),
+    marca: String(datos.marca || '').trim(),
+    modelo: String(datos.modelo || '').trim(),
+    observaciones: String(datos.observaciones || '').trim(),
+    estado: 'pendiente', serieCapturada: '', foto: '',
+    verificadoPor: '', verificadoEn: null,
+    creadoPor: inv ? inv.creadoPor : (cloudUser ? cloudUser.uid : ''),
+    creadoPorNombre: technicianName(),
+    createdAt: Date.now(), updatedAt: Date.now(), pendienteSync: true
+  };
 }
-
-function tecnicoIARenderDetalle(s, eventos) {
-  var box = document.getElementById('tecnicoIADetalle');
-  if (!box) return;
-  if (!s) { box.innerHTML = ''; return; }
-  if (eventos && eventos.length) invgateEventosCache[s.id] = eventos;
-  var html = '<div class="panel" style="box-shadow:none;border:1px solid #e3e8df">' +
-    '<b>Detalle de la sesión</b>' +
-    '<div class="share-note">Problema: ' + esc(s.problema || '') + '</div>';
-  if (s.diagnostico) {
-    if (s.diagnostico.resumen) {
-      html += '<div class="share-note">Diagnóstico: ' + esc(s.diagnostico.resumen) + '</div>';
+function invAgregarEquipo(datos, invId) {
+  var inv = invFind(invId || invSeleccionado);
+  if (!inv) { showToast('Primero crea o abre un inventario.'); return null; }
+  datos = datos || {
+    equipo: (document.getElementById('fInvEqEquipo') || {}).value,
+    serie: (document.getElementById('fInvEqSerie') || {}).value,
+    ubicacion: (document.getElementById('fInvEqUbicacion') || {}).value,
+    responsable: (document.getElementById('fInvEqResponsable') || {}).value,
+    tipoHardware: invLeerTipoHardware('fInvEqTipo', 'fInvEqTipoOtro'),
+    observaciones: (document.getElementById('fInvEqObservaciones') || {}).value
+  };
+  var item = invNuevoItem(inv, datos);
+  if (!item.equipo && !item.serieEsperada) { showToast('Escribe el equipo/modelo o su serie.'); return null; }
+  if (!invItemsPorInv[inv.id]) invItemsPorInv[inv.id] = [];
+  invItemsPorInv[inv.id].push(item);
+  invTocar(inv, item);
+  invRenderLista();
+  invRenderDetalle();
+  return item;
+}
+// Editar un equipo ya agregado (289): solo se aplican los campos que
+// vienen en datos (equipo, serie, tipoHardware/tipo, ubicación,
+// responsable, marca, modelo, observaciones). Guardar refresca el
+// registro público del QR vía invSubirItem, igual que verificar.
+function invEditarEquipo(itemId, datos, invId) {
+  var inv = invFind(invId || invSeleccionado);
+  var item = inv && invItemFind(inv.id, itemId);
+  if (!item || !datos) return null;
+  function tiene(k) { return Object.prototype.hasOwnProperty.call(datos, k); }
+  var equipo = tiene('equipo') ? String(datos.equipo || '').trim() : item.equipo;
+  var serie = (tiene('serieEsperada') || tiene('serie'))
+    ? String(datos.serieEsperada || datos.serie || '').trim() : item.serieEsperada;
+  if (!equipo && !serie) {
+    showToast('El equipo necesita nombre/modelo o serie.');
+    return null;
+  }
+  item.equipo = equipo;
+  item.serieEsperada = serie;
+  if (tiene('tipoHardware') || tiene('tipo')) {
+    item.tipoHardware = invNormalizarTipoHardware(datos.tipoHardware || datos.tipo);
+  }
+  if (tiene('ubicacion')) item.ubicacion = String(datos.ubicacion || '').trim();
+  if (tiene('responsable')) item.responsable = String(datos.responsable || '').trim();
+  if (tiene('marca')) item.marca = String(datos.marca || '').trim();
+  if (tiene('modelo')) item.modelo = String(datos.modelo || '').trim();
+  if (tiene('observaciones')) {
+    item.observaciones = String(datos.observaciones || '').trim();
+  }
+  item.updatedAt = Date.now();
+  if (CLOUD_ENABLED) item.pendienteSync = true;
+  invTocar(inv, item);
+  invRenderLista();
+  invRenderDetalle();
+  return item;
+}
+// Guardar solo las observaciones (botón de la tarjeta o al salir del
+// campo): también refresca el registro público si ya tiene QR.
+function invGuardarObservaciones(itemId, observaciones, invId) {
+  var inv = invFind(invId || invSeleccionado);
+  var item = inv && invItemFind(inv.id, itemId);
+  if (!item) return null;
+  invAplicarObservaciones(item, observaciones);
+  item.updatedAt = Date.now();
+  if (CLOUD_ENABLED) item.pendienteSync = true;
+  invTocar(inv, item);
+  invRenderLista();
+  invRenderDetalle();
+  return item;
+}
+// Importa la lista del Excel: salta duplicados por serie esperada ya
+// presente (o repetida dentro del mismo archivo, también entre
+// pestañas). Si los equipos traen `hoja` (importación multi-pestaña)
+// devuelve además el desglose por pestaña para el resumen.
+function invImportarEquipos(lista, invId) {
+  var inv = invFind(invId || invSeleccionado);
+  if (!inv) return { agregados: 0, duplicados: 0, porHoja: [] };
+  if (!invItemsPorInv[inv.id]) invItemsPorInv[inv.id] = [];
+  var series = {};
+  invItemsPorInv[inv.id].forEach(function (it) {
+    var s = invNormSerie(it.serieEsperada);
+    if (s) series[s] = true;
+  });
+  var agregados = 0, duplicados = 0;
+  var porHoja = [], porHojaIdx = {};
+  function conteoHoja(nombre) {
+    if (!nombre) return null;
+    if (porHojaIdx[nombre] == null) {
+      porHojaIdx[nombre] = porHoja.length;
+      porHoja.push({ nombre: nombre, agregados: 0, duplicados: 0 });
     }
-    (s.diagnostico.lecturas || []).forEach(function (l) {
-      html += '<div class="share-note">• ' + esc(l.id) + ': ' + esc(l.texto) + '</div>';
+    return porHoja[porHojaIdx[nombre]];
+  }
+  (lista || []).forEach(function (datos) {
+    var item = invNuevoItem(inv, datos);
+    if (!item.equipo && !item.serieEsperada) return;
+    var conteo = conteoHoja(datos && datos.hoja);
+    var s = invNormSerie(item.serieEsperada);
+    if (s && series[s]) {
+      duplicados++;
+      if (conteo) conteo.duplicados++;
+      return;
+    }
+    if (s) series[s] = true;
+    invItemsPorInv[inv.id].push(item);
+    agregados++;
+    if (conteo) conteo.agregados++;
+    invSubirItem(inv, item);
+  });
+  invTocar(inv, null);
+  invRenderLista();
+  invRenderDetalle();
+  return { agregados: agregados, duplicados: duplicados, porHoja: porHoja };
+}
+function invNormSerie(s) {
+  return String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+function invVerificarConSerie(itemId, serie, invId, observaciones) {
+  var inv = invFind(invId || invSeleccionado);
+  var item = inv && invItemFind(inv.id, itemId);
+  if (!item) return null;
+  serie = String(serie == null ? ((document.getElementById('invSerie-' + itemId) || {}).value || '') : serie).trim();
+  if (!serie) { showToast('Escribe o lee la serie del equipo para verificarlo.'); return null; }
+  invAplicarObservaciones(item, observaciones);
+  item.serieCapturada = serie;
+  item.estado = (item.serieEsperada && invNormSerie(item.serieEsperada) !== invNormSerie(serie))
+    ? 'diferencia' : 'verificado';
+  item.verificadoPor = technicianName();
+  item.verificadoEn = Date.now();
+  item.updatedAt = Date.now();
+  invTocar(inv, item);
+  invRenderLista();
+  invRenderDetalle();
+  if (item.estado === 'diferencia') {
+    showToast('⚠️ La serie capturada no coincide con la del inventario: quedó marcada como diferencia.');
+  } else {
+    showToast('Equipo verificado ✓');
+  }
+  return item.estado;
+}
+function invVerificarConFoto(itemId, foto, invId, observaciones) {
+  var inv = invFind(invId || invSeleccionado);
+  var item = inv && invItemFind(inv.id, itemId);
+  if (!item || !foto) return null;
+  if (foto.length > 700000) { showToast('La foto quedó muy pesada; tómala de nuevo.'); return null; }
+  invAplicarObservaciones(item, observaciones);
+  item.foto = foto;
+  // La foto verifica el equipo, salvo que ya hubiera una diferencia de
+  // serie registrada: esa marca se conserva hasta corregir la serie.
+  if (item.estado !== 'diferencia') item.estado = 'verificado';
+  item.verificadoPor = technicianName();
+  item.verificadoEn = Date.now();
+  item.updatedAt = Date.now();
+  invTocar(inv, item);
+  invRenderLista();
+  invRenderDetalle();
+  showToast('Foto guardada y equipo verificado ✓');
+  return item.estado;
+}
+function invMarcarNoEncontrado(itemId, invId) {
+  var inv = invFind(invId || invSeleccionado);
+  var item = inv && invItemFind(inv.id, itemId);
+  if (!item) return null;
+  item.estado = 'no_encontrado';
+  item.verificadoPor = technicianName();
+  item.verificadoEn = Date.now();
+  item.updatedAt = Date.now();
+  invTocar(inv, item);
+  invRenderLista();
+  invRenderDetalle();
+  return item.estado;
+}
+function invDesmarcar(itemId, invId) {
+  var inv = invFind(invId || invSeleccionado);
+  var item = inv && invItemFind(inv.id, itemId);
+  if (!item) return null;
+  item.estado = 'pendiente';
+  item.verificadoPor = '';
+  item.verificadoEn = null;
+  item.updatedAt = Date.now();
+  invTocar(inv, item);
+  invRenderLista();
+  invRenderDetalle();
+  return item.estado;
+}
+async function invEliminarEquipo(itemId, invId) {
+  var inv = invFind(invId || invSeleccionado);
+  if (!inv) return false;
+  var itemBorrar = invItemFind(inv.id, itemId);
+  invItemsPorInv[inv.id] = invItemsDe(inv.id).filter(function (x) { return x.id !== itemId; });
+  invTocar(inv, null);
+  invRenderLista();
+  invRenderDetalle();
+  if (invCloudOk() && window.Cloud.deleteInventarioItem) {
+    try { await window.Cloud.deleteInventarioItem(inv.id, itemId); } catch (e) { /* queda en la nube */ }
+  }
+  if (invCloudOk() && itemBorrar && invTokenPublicoValido(itemBorrar.publicToken) &&
+      window.Cloud.deleteInventarioPublico) {
+    try { await window.Cloud.deleteInventarioPublico(itemBorrar.publicToken); } catch (e) {}
+  }
+  return true;
+}
+// OCR de la serie desde la foto ya tomada (mismo Tesseract local).
+function invLeerSerieFoto(itemId, invId) {
+  var inv = invFind(invId || invSeleccionado);
+  var item = inv && invItemFind(inv.id, itemId);
+  if (!item) return;
+  if (!item.foto) { showToast('Primero toma la foto del equipo o de su etiqueta.'); return; }
+  if (typeof Tesseract === 'undefined') { showToast('El lector de texto no cargó, cierra y vuelve a abrir la app.'); return; }
+  showToast('Leyendo la serie de la foto…');
+  Tesseract.recognize(item.foto, 'eng', {
+    workerPath: 'ocr/worker.min.js',
+    corePath: 'ocr/tesseract-core.wasm.js',
+    langPath: 'ocr/lang',
+    gzip: false,
+    cacheMethod: 'none'
+  }).then(function (result) {
+    var serie = extractSerial(result.data.text || '');
+    var input = document.getElementById('invSerie-' + itemId);
+    if (serie && input) {
+      input.value = serie;
+      showToast('Leído: ' + serie + ' — revísalo y pulsa Verificar.');
+    } else {
+      showToast('No se pudo leer el número de serie, escríbelo a mano.');
+    }
+  }).catch(function () {
+    showToast('No se pudo leer la foto, intenta con otra foto con mejor luz.');
+  });
+}
+// ---- Parser de Excel (.xlsx) sin dependencias: zip + XML mínimo.
+// El .xlsx de Excel/LibreOffice trae las entradas DEFLATE; se
+// descomprimen con DecompressionStream (Chrome/WebView/Electron
+// modernos). Las entradas STORED (el Excel que genera esta app) se
+// leen directas. Se leen TODAS las hojas del workbook en orden
+// (workbook.xml + relaciones), con sharedStrings e inlineStr.
+async function invZipEntradas(buf) {
+  var bytes = new Uint8Array(buf);
+  var dv = new DataView(buf);
+  var eocd = -1;
+  for (var i = bytes.length - 22; i >= Math.max(0, bytes.length - 22 - 65536); i--) {
+    if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error('El archivo no es un Excel .xlsx válido.');
+  var total = dv.getUint16(eocd + 10, true);
+  var off = dv.getUint32(eocd + 16, true);
+  var entradas = {};
+  for (var n = 0; n < total; n++) {
+    if (dv.getUint32(off, true) !== 0x02014b50) break;
+    var metodo = dv.getUint16(off + 10, true);
+    var comp = dv.getUint32(off + 20, true);
+    var nameLen = dv.getUint16(off + 28, true);
+    var extraLen = dv.getUint16(off + 30, true);
+    var commentLen = dv.getUint16(off + 32, true);
+    var localOff = dv.getUint32(off + 42, true);
+    var nombre = new TextDecoder().decode(bytes.subarray(off + 46, off + 46 + nameLen));
+    entradas[nombre] = { metodo: metodo, comp: comp, localOff: localOff };
+    off += 46 + nameLen + extraLen + commentLen;
+  }
+  return { bytes: bytes, dv: dv, entradas: entradas };
+}
+async function invZipLeer(zip, nombre) {
+  var e = zip.entradas[nombre];
+  if (!e) return null;
+  var dv = zip.dv, bytes = zip.bytes, off = e.localOff;
+  if (dv.getUint32(off, true) !== 0x04034b50) return null;
+  var nameLen = dv.getUint16(off + 26, true);
+  var extraLen = dv.getUint16(off + 28, true);
+  var inicio = off + 30 + nameLen + extraLen;
+  var datos = bytes.subarray(inicio, inicio + e.comp);
+  if (e.metodo === 0) return datos.slice();
+  if (e.metodo === 8) {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('Este equipo no puede descomprimir el Excel; ábrelo y guárdalo como .csv, o actualiza la app.');
+    }
+    var stream = new Blob([datos]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  throw new Error('El Excel usa una compresión no soportada (método ' + e.metodo + ').');
+}
+function invXmlUnesc(s) {
+  var map = { '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'", '&amp;': '&' };
+  return String(s == null ? '' : s).replace(/&(?:lt|gt|quot|apos|amp);|&#x([0-9a-fA-F]+);|&#(\d+);/g,
+    function (m, hex, dec) {
+      if (hex) return String.fromCharCode(parseInt(hex, 16));
+      if (dec) return String.fromCharCode(parseInt(dec, 10));
+      return map[m] || m;
     });
-    if (s.diagnostico.rechazosIA) {
-      html += '<div class="share-note">Peticiones de la IA rechazadas por fuera de la lista segura: ' +
-        esc(String(s.diagnostico.rechazosIA)) + '</div>';
+}
+function invXmlTextosT(xml) {
+  var out = [];
+  var re = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g;
+  var m;
+  while ((m = re.exec(xml))) out.push(invXmlUnesc(m[1]));
+  return out;
+}
+function invSharedStrings(xml) {
+  if (!xml) return [];
+  var out = [];
+  var re = /<si(?:\s[^>]*)?>([\s\S]*?)<\/si>/g;
+  var m;
+  while ((m = re.exec(xml))) out.push(invXmlTextosT(m[1]).join(''));
+  return out;
+}
+function invColIndice(ref) {
+  var letras = String(ref || '').replace(/[^A-Z]/gi, '').toUpperCase();
+  var idx = 0;
+  for (var i = 0; i < letras.length; i++) idx = idx * 26 + (letras.charCodeAt(i) - 64);
+  return idx - 1;
+}
+function invSheetFilas(xml, shared) {
+  var filas = [];
+  var reRow = /<row(?:\s[^>]*)?>([\s\S]*?)<\/row>|<row(?:\s[^>]*)?\/>/g;
+  var mRow;
+  while ((mRow = reRow.exec(xml))) {
+    var fila = [];
+    var cuerpo = mRow[1] || '';
+    var reCell = /<c\s+([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+    var mCell, siguiente = 0;
+    while ((mCell = reCell.exec(cuerpo))) {
+      var attrs = mCell[1] || '';
+      var contenido = mCell[2] || '';
+      var refM = attrs.match(/\br="([A-Z]+\d+)"/i);
+      var col = refM ? invColIndice(refM[1]) : siguiente;
+      siguiente = col + 1;
+      var tipoM = attrs.match(/\bt="([^"]+)"/);
+      var tipo = tipoM ? tipoM[1] : '';
+      var valor = '';
+      var vM = contenido.match(/<v>([\s\S]*?)<\/v>/);
+      if (tipo === 's' && vM) valor = shared[parseInt(vM[1], 10)] || '';
+      else if (tipo === 'inlineStr') valor = invXmlTextosT(contenido).join('');
+      else if (vM) valor = invXmlUnesc(vM[1]);
+      else if (contenido) valor = invXmlTextosT(contenido).join('');
+      if (/^-?\d+\.0+$/.test(valor)) valor = valor.replace(/\.0+$/, '');
+      fila[col] = valor;
     }
+    for (var i = 0; i < fila.length; i++) if (fila[i] == null) fila[i] = '';
+    filas.push(fila);
   }
-  html += tecnicoIAPropuestaHtml(s);
-  html += invgateDetalleHtml(s, eventos);
-  if (s.aprobacion) {
-    html += '<div class="share-note">' +
-      (s.aprobacion.decision === 'aprobada' ? 'Aprobado' : 'Rechazado') +
-      ' por ' + esc(s.aprobacion.porNombre || '') + ' · ' +
-      esc(tecnicoIAFecha(s.aprobacion.en)) +
-      (s.aprobacion.nota ? ' · ' + esc(s.aprobacion.nota) : '') + '</div>';
-  }
-  if (s.ejecucion && s.ejecucion.finEn) {
-    html += '<div class="share-note">Ejecución: ' + (s.ejecucion.ok ? '✓ ' : '✖ ') +
-      esc(s.ejecucion.mensaje || s.ejecucion.error || '') + '</div>';
-  }
-  if (eventos && eventos.length) {
-    html += '<b>Historial</b>' + eventos.map(function (e) {
-      return '<div class="share-note">' + esc(tecnicoIAFecha(e.en)) + ' · ' +
-        esc(e.tipo) + ' · ' + esc(e.actorNombre || '') +
-        (e.detalle ? ' — ' + esc(e.detalle) : '') + '</div>';
-    }).join('');
-  }
-  box.innerHTML = html + '</div>';
+  return filas;
 }
-
-function tecnicoIASeleccionar(id) {
-  tecnicoIASeleccionada = tecnicoIASeleccionada === id ? null : id;
-  if (tecnicoIAEventosUnsub) { tecnicoIAEventosUnsub(); tecnicoIAEventosUnsub = null; }
-  tecnicoIARenderLista();
-  if (!tecnicoIASeleccionada) { tecnicoIARenderDetalle(null); return; }
-  var s = tecnicoIASesiones.filter(function (x) { return x.id === id; })[0];
-  tecnicoIARenderDetalle(s, []);
-  if (window.Cloud && window.Cloud.subscribeEventosTecnicoIA) {
-    tecnicoIAEventosUnsub = window.Cloud.subscribeEventosTecnicoIA(id, function (eventos) {
-      var actual = tecnicoIASesiones.filter(function (x) { return x.id === id; })[0];
-      tecnicoIARenderDetalle(actual, eventos);
-    });
-  }
+// Atributo de una etiqueta XML (comillas dobles o simples), sin
+// depender del orden de los atributos.
+function invXmlAttr(tag, nombre) {
+  var re = new RegExp('(?:^|\\s)' + nombre.replace(':', '\\:') +
+    '=(?:"([^"]*)"|\'([^\']*)\')');
+  var m = String(tag || '').match(re);
+  return m ? invXmlUnesc(m[1] != null ? m[1] : m[2]) : '';
 }
-
-async function tecnicoIADecidir(id, decision) {
-  var s = tecnicoIASesiones.filter(function (x) { return x.id === id; })[0];
-  if (!s || !s.propuesta) return;
-  var equipo = (s.equipo && (s.equipo.hostname || s.equipo.machineId)) || 'la PC';
-  if (decision === 'aprobada') {
-    var ok = await showConfirm('¿Aprobar «' + s.propuesta.etiqueta + '» en ' + equipo +
-      '? Se ejecutará en cuanto la PC lo reciba.' +
-      (s.propuesta.requiereAdmin ? ' Pedirá permiso de administrador en esa PC.' : ''));
-    if (!ok) return;
-  }
+// Target de una relación -> ruta dentro del zip (acepta
+// worksheets/sheet2.xml, /xl/worksheets/sheet2.xml, ./worksheets/…).
+function invRutaHojaXlsx(target) {
+  var t = String(target || '').replace(/\\/g, '/').replace(/^\//, '');
+  while (t.indexOf('../') === 0) t = t.slice(3);
+  t = t.replace(/^\.\//, '');
+  if (!t) return '';
+  return t.indexOf('xl/') === 0 ? t : 'xl/' + t;
+}
+// Todas las hojas del workbook, en el orden de las pestañas:
+// [{ nombre, filas }]. El nombre sale de workbook.xml y la ruta de
+// sus relaciones; si eso falla, respaldo a los sheetN.xml del zip.
+async function invParseXlsxHojas(buf) {
+  var zip = await invZipEntradas(buf);
+  var dec = new TextDecoder();
+  var shared = [];
+  var ssBytes = await invZipLeer(zip, 'xl/sharedStrings.xml');
+  if (ssBytes) shared = invSharedStrings(dec.decode(ssBytes));
+  var hojasInfo = [];
   try {
-    await window.Cloud.aprobarSesionTecnicoIA(id, decision, '', technicianName());
-    try {
-      await window.Cloud.registrarEventoTecnicoIA(id, decision,
-        s.propuesta.etiqueta, technicianName());
-    } catch (e) { /* auditoría best-effort */ }
-    showToast(decision === 'aprobada'
-      ? 'Aprobado ✓ La PC lo ejecutará en cuanto lo reciba.'
-      : 'Rechazado. No se hará ningún cambio.');
+    var wbBytes = await invZipLeer(zip, 'xl/workbook.xml');
+    var relsBytes = await invZipLeer(zip, 'xl/_rels/workbook.xml.rels');
+    if (wbBytes && relsBytes) {
+      var relPorId = {};
+      var reRel = /<Relationship\s[^>]*>/g;
+      var mRel;
+      var rels = dec.decode(relsBytes);
+      while ((mRel = reRel.exec(rels))) {
+        var relId = invXmlAttr(mRel[0], 'Id');
+        var relTarget = invXmlAttr(mRel[0], 'Target');
+        if (relId && relTarget) relPorId[relId] = relTarget;
+      }
+      var wb = dec.decode(wbBytes);
+      var reSheet = /<sheet\s[^>]*>/g;
+      var mSheet;
+      while ((mSheet = reSheet.exec(wb))) {
+        var nombre = invXmlAttr(mSheet[0], 'name');
+        var rid = invXmlAttr(mSheet[0], 'r:id') || invXmlAttr(mSheet[0], 'id');
+        var ruta = invRutaHojaXlsx(relPorId[rid]);
+        if (ruta) {
+          hojasInfo.push({ nombre: nombre || ('Hoja ' + (hojasInfo.length + 1)),
+            ruta: ruta });
+        }
+      }
+    }
+  } catch (e) { hojasInfo = []; }
+  if (!hojasInfo.length) {
+    hojasInfo = Object.keys(zip.entradas).filter(function (n) {
+      return /^xl\/worksheets\/sheet\d+\.xml$/.test(n);
+    }).sort(function (a, b) {
+      return parseInt(a.match(/(\d+)\.xml$/)[1], 10) -
+        parseInt(b.match(/(\d+)\.xml$/)[1], 10);
+    }).map(function (ruta) {
+      return { nombre: 'Hoja ' + ruta.match(/(\d+)\.xml$/)[1], ruta: ruta };
+    });
+  }
+  if (!hojasInfo.length) {
+    throw new Error('No se encontró la hoja de equipos en el Excel.');
+  }
+  var hojas = [], algunaLeida = false;
+  for (var i = 0; i < hojasInfo.length; i++) {
+    var hojaBytes = await invZipLeer(zip, hojasInfo[i].ruta);
+    if (hojaBytes) algunaLeida = true;
+    hojas.push({ nombre: hojasInfo[i].nombre,
+      filas: hojaBytes ? invSheetFilas(dec.decode(hojaBytes), shared) : [] });
+  }
+  if (!algunaLeida) {
+    throw new Error('No se encontró la hoja de equipos en el Excel.');
+  }
+  return hojas;
+}
+// Compatibilidad: filas de la primera hoja (releer el Excel del
+// reporte y demás usos de una sola hoja).
+async function invParseXlsx(buf) {
+  var hojas = await invParseXlsxHojas(buf);
+  return hojas.length ? hojas[0].filas : [];
+}
+function invParseCsv(texto) {
+  var lineas = String(texto || '').replace(/\r\n?/g, '\n').split('\n')
+    .filter(function (l) { return l.trim() !== ''; });
+  if (!lineas.length) return [];
+  var delim = (lineas[0].split(';').length > lineas[0].split(',').length) ? ';' : ',';
+  return lineas.map(function (linea) {
+    var celdas = [], actual = '', enComillas = false;
+    for (var i = 0; i < linea.length; i++) {
+      var ch = linea[i];
+      if (enComillas) {
+        if (ch === '"' && linea[i + 1] === '"') { actual += '"'; i++; }
+        else if (ch === '"') enComillas = false;
+        else actual += ch;
+      } else if (ch === '"') enComillas = true;
+      else if (ch === delim) { celdas.push(actual.trim()); actual = ''; }
+      else actual += ch;
+    }
+    celdas.push(actual.trim());
+    return celdas;
+  });
+}
+function invNormEncabezado(s) {
+  return String(s == null ? '' : s).toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+function invCampoDeEncabezado(h) {
+  var n = invNormEncabezado(h);
+  if (!n) return null;
+  if (n.indexOf('serie') !== -1 || n.indexOf('serial') !== -1 || n === 'sn') return 'serieEsperada';
+  if (n.indexOf('inventario') !== -1 || n.indexOf('etiqueta') !== -1) return 'inventario';
+  if (n.indexOf('responsable') !== -1 || n.indexOf('usuario') !== -1 ||
+      n.indexOf('asignado') !== -1 || n.indexOf('resguardo') !== -1 ||
+      n.indexOf('colaborador') !== -1) return 'responsable';
+  if (n.indexOf('ubicacion') !== -1 || n.indexOf('sucursal') !== -1 ||
+      n.indexOf('oficina') !== -1 || n.indexOf('departamento') !== -1 ||
+      n === 'area' || n.indexOf('lugar') !== -1) return 'ubicacion';
+  // Plantilla de inventarios: Marca y Modelo vienen separados y se
+  // combinan con Equipo; Estado y Observaciones se conservan como
+  // observaciones (el estado de verificación NO se hereda del Excel:
+  // se marca en la app al capturar la serie o la foto).
+  if (n.indexOf('observacion') !== -1 || n === 'notas' || n === 'nota' ||
+      n.indexOf('comentario') !== -1) return 'observaciones';
+  if (n.indexOf('estado') !== -1 || n === 'estatus' || n === 'status') return 'estadoExcel';
+  // Columna Tipo (289): tipo de hardware; opcional, la plantilla
+  // anterior sin Tipo sigue subiendo tal cual.
+  if (n === 'tipo' || n === 'tipohardware' || n === 'tipodehardware' ||
+      n === 'tipodeequipo' || n === 'hardware' || n === 'categoria' ||
+      n === 'periferico') return 'tipoHardware';
+  if (n.indexOf('marca') !== -1 || n.indexOf('fabricante') !== -1) return 'marca';
+  if (n.indexOf('equipo') !== -1 ||
+      n.indexOf('descripcion') !== -1 || n.indexOf('articulo') !== -1 ||
+      n.indexOf('dispositivo') !== -1 || n.indexOf('nombre') !== -1 ||
+      n === 'activo') return 'equipo';
+  if (n.indexOf('modelo') !== -1) return 'modelo';
+  return null;
+}
+// Filas (arreglos de celdas) -> equipos. Detecta la fila de
+// encabezados en las primeras 5 (tolerante a títulos arriba y al
+// orden de columnas); sin encabezados reconocibles asume el orden
+// equipo, serie, ubicación, responsable. Una celda larga de prosa
+// (instrucciones que mencionan «equipo» o «serie») no es un
+// encabezado: los encabezados son etiquetas cortas. Se prefiere la
+// primera fila de encabezado fuerte (>= 2 campos, o 1 etiqueta
+// corta de Equipo/Serie); una fila débil solo queda de respaldo
+// para el Excel de una sola hoja, y en multi-pestaña no basta para
+// importar la hoja (encabezadoFuerte).
+function invEquiposDesdeFilas(filas) {
+  filas = (filas || []).filter(function (f) {
+    return (f || []).some(function (c) { return String(c || '').trim() !== ''; });
+  });
+  if (!filas.length) {
+    return { equipos: [], conEncabezados: false, reconocidos: 0,
+      encabezadoFuerte: false };
+  }
+  var mapa = null, filaEnc = -1, reconocidosMapa = 0, fuerteMapa = false;
+  var respaldo = null;
+  for (var i = 0; i < Math.min(5, filas.length); i++) {
+    var candidato = {};
+    var reconocidos = 0;
+    var celdasEnc = [];
+    filas[i].forEach(function (celda, col) {
+      var texto = String(celda || '').trim();
+      if (!texto || texto.length > 60) return;
+      var campo = invCampoDeEncabezado(texto);
+      if (campo && candidato[campo] == null) {
+        candidato[campo] = col; reconocidos++; celdasEnc.push(texto);
+      }
+    });
+    var debil = reconocidos >= 2 ||
+      (reconocidos === 1 &&
+        (candidato.equipo != null || candidato.serieEsperada != null));
+    if (!debil) continue;
+    var fuerte = reconocidos >= 2 ||
+      (celdasEnc[0].length <= 30 &&
+        celdasEnc[0].split(/\s+/).length <= 4);
+    if (fuerte) {
+      mapa = candidato; filaEnc = i;
+      reconocidosMapa = reconocidos; fuerteMapa = true;
+      break;
+    }
+    if (!respaldo) {
+      respaldo = { mapa: candidato, filaEnc: i, reconocidos: reconocidos };
+    }
+  }
+  if (!mapa && respaldo) {
+    mapa = respaldo.mapa; filaEnc = respaldo.filaEnc;
+    reconocidosMapa = respaldo.reconocidos;
+  }
+  var equipos = [];
+  var inicio = mapa ? filaEnc + 1 : 0;
+  for (var r = inicio; r < filas.length; r++) {
+    var fila = filas[r];
+    var eq;
+    if (mapa) {
+      var celda = function (campo) {
+        return mapa[campo] != null ? String(fila[mapa[campo]] || '').trim() : '';
+      };
+      // Equipo + Marca + Modelo en un solo nombre visible, sin
+      // repetir una parte que ya venga dentro de otra.
+      var partes = [];
+      [celda('equipo'), celda('marca'), celda('modelo')].forEach(function (parte) {
+        if (!parte) return;
+        var norm = invNormEncabezado(partes.join(' '));
+        if (norm.indexOf(invNormEncabezado(parte)) === -1) partes.push(parte);
+      });
+      var obs = celda('observaciones');
+      var estadoExcel = celda('estadoExcel');
+      var estadoNorm = invNormEncabezado(estadoExcel);
+      if (estadoExcel && ['porverificar', 'pendiente', 'faltaverificar',
+          'sinverificar', 'porrevisar'].indexOf(estadoNorm) === -1) {
+        obs = (obs ? obs + ' · ' : '') + 'Estado en Excel: ' + estadoExcel;
+      }
+      eq = {
+        // Sin columna Equipo, el Tipo nombra al equipo (p. ej. Radio).
+        equipo: partes.join(' ') || celda('tipoHardware'),
+        tipoHardware: invNormalizarTipoHardware(celda('tipoHardware')),
+        serieEsperada: celda('serieEsperada'),
+        ubicacion: celda('ubicacion'),
+        responsable: celda('responsable'),
+        inventario: celda('inventario'),
+        marca: celda('marca'),
+        modelo: celda('modelo'),
+        observaciones: obs
+      };
+    } else {
+      eq = {
+        equipo: String(fila[0] || '').trim(),
+        serieEsperada: String(fila[1] || '').trim(),
+        ubicacion: String(fila[2] || '').trim(),
+        responsable: String(fila[3] || '').trim(),
+        inventario: '', marca: '', modelo: '', observaciones: '', tipoHardware: ''
+      };
+    }
+    if (eq.equipo || eq.serieEsperada) equipos.push(eq);
+  }
+  return { equipos: equipos, conEncabezados: !!mapa,
+    reconocidos: reconocidosMapa, encabezadoFuerte: fuerteMapa };
+}
+// Hojas del workbook ([{ nombre, filas }]) -> equipos de TODAS las
+// pestañas juntas, con el resultado por hoja para el resumen. En un
+// Excel de varias pestañas solo se saltan las hojas sin encabezados
+// reconocibles (portada/instrucciones); el de una sola hoja se lee
+// como antes, incluido el respaldo posicional sin encabezados. El
+// nombre de la pestaña es el tipo por defecto de sus equipos (la
+// columna Tipo de la fila manda) y cada equipo lleva `hoja` para el
+// desglose y la deduplicación entre pestañas.
+function invEquiposDesdeHojas(hojas) {
+  hojas = hojas || [];
+  var multi = hojas.length > 1;
+  var equipos = [], info = [];
+  hojas.forEach(function (hoja) {
+    var nombre = String((hoja && hoja.nombre) || '').trim() || 'Hoja';
+    var parsed = invEquiposDesdeFilas(hoja && hoja.filas);
+    var saltada = multi &&
+      (!parsed.conEncabezados || !parsed.encabezadoFuerte);
+    var tipoHoja = saltada ? '' : invTipoDesdeNombreHoja(nombre);
+    var deHoja = saltada ? [] : parsed.equipos;
+    deHoja.forEach(function (eq) {
+      if (!eq.tipoHardware && tipoHoja) eq.tipoHardware = tipoHoja;
+      if (!eq.equipo && eq.tipoHardware) eq.equipo = eq.tipoHardware;
+      eq.hoja = nombre;
+      equipos.push(eq);
+    });
+    info.push({ nombre: nombre, tipoHoja: tipoHoja,
+      equipos: deHoja, total: deHoja.length,
+      conEncabezados: parsed.conEncabezados,
+      saltada: saltada,
+      motivo: saltada ? 'sin encabezados reconocibles' : '' });
+  });
+  return { equipos: equipos, hojas: info,
+    conEncabezados: info.some(function (h) { return h.conEncabezados; }) };
+}
+// Resumen de la importación para el aviso y el estado en pantalla.
+// Una sola hoja (o CSV): el mensaje de siempre. Varias pestañas:
+// total, desglose por pestaña y las saltadas por nombre.
+function invMensajeImportacionExcel(res, infoHojas) {
+  var duplicados = res && res.duplicados
+    ? ', ' + res.duplicados + ' duplicado(s) por serie ya presente' : '';
+  if (!infoHojas || infoHojas.length <= 1) {
+    return 'Excel leído: ' + res.agregados + ' equipo(s) agregado(s)' +
+      duplicados + '.';
+  }
+  var agregadosPorHoja = {};
+  (res.porHoja || []).forEach(function (c) {
+    agregadosPorHoja[c.nombre] = c.agregados;
+  });
+  var conEquipos = infoHojas.filter(function (h) {
+    return !h.saltada && h.total > 0;
+  });
+  var saltadas = infoHojas.filter(function (h) { return h.saltada; });
+  var desglose = conEquipos.map(function (h) {
+    return h.nombre + ': ' + (agregadosPorHoja[h.nombre] || 0);
+  });
+  if (saltadas.length) {
+    desglose.push('se saltó: ' + saltadas.map(function (h) {
+      return h.nombre;
+    }).join(', '));
+  }
+  return 'Excel leído: ' + res.agregados + ' equipo(s) agregado(s) de ' +
+    conEquipos.length + (conEquipos.length === 1 ? ' pestaña' : ' pestañas') +
+    (desglose.length ? ' (' + desglose.join('; ') + ')' : '') +
+    duplicados + '.';
+}
+async function invSubirExcelArchivo(file) {
+  var status = document.getElementById('invExcelStatus');
+  if (!file) return null;
+  try {
+    var parsed, infoHojas = null;
+    if (/\.csv$/i.test(file.name || '')) {
+      parsed = invEquiposDesdeFilas(invParseCsv(await file.text()));
+    } else {
+      parsed = invEquiposDesdeHojas(
+        await invParseXlsxHojas(await file.arrayBuffer()));
+      infoHojas = parsed.hojas;
+    }
+    if (!parsed.equipos.length) {
+      var saltadas = (infoHojas || []).filter(function (h) { return h.saltada; });
+      var sinEquipos = 'No se encontraron equipos en el archivo. Revisa que tenga columnas de Equipo/Modelo y Serie.' +
+        (saltadas.length ? ' Se saltaron las pestañas sin encabezados: ' +
+          saltadas.map(function (h) { return h.nombre; }).join(', ') + '.' : '');
+      if (status) status.textContent = sinEquipos;
+      showToast('No se encontraron equipos en el archivo.');
+      return parsed;
+    }
+    var res = invImportarEquipos(parsed.equipos);
+    var msg = invMensajeImportacionExcel(res, infoHojas);
+    if (status) status.textContent = msg;
+    showToast(msg);
+    return { equipos: parsed.equipos, agregados: res.agregados,
+      duplicados: res.duplicados, porHoja: res.porHoja,
+      hojas: infoHojas, mensaje: msg };
   } catch (e) {
-    showToast(e && e.message === 'sesion-vencida'
-      ? 'La sesión ya venció: no se puede aprobar. Vuelve a diagnosticar desde la PC.'
-      : 'No se pudo registrar tu decisión. Revisa tu conexión e inténtalo de nuevo.');
+    var err = 'No se pudo leer el Excel: ' + (e && e.message ? e.message : 'archivo no válido');
+    if (status) status.textContent = err;
+    showToast(err);
+    return null;
   }
 }
-
-async function tecnicoIAIniciar() {
-  if (tecnicoIAOcupado) return;
-  if (!tecnicoIAEsPC()) {
-    showToast(window.Desktop
-      ? 'Actualiza la app de escritorio de esta PC para usar el Técnico IA.'
-      : 'En el celular solo se aprueba: inicia el diagnóstico desde la PC.');
+// ---- Reporte de lo verificado (Excel y PDF con fotos).
+function invReporteFilas(inv, items) {
+  var headers = ['Equipo / modelo', 'Tipo', 'Serie esperada', 'Serie capturada', 'Ubicación',
+    'Responsable', 'No. inventario', 'Estado', 'Verificado por', 'Fecha y hora', 'Foto',
+    'Observaciones'];
+  var rows = (items || []).map(function (it) {
+    return [it.equipo || '', invTipoHardwareDe(it) || '—',
+      it.serieEsperada || '', it.serieCapturada || '',
+      it.ubicacion || '', it.responsable || '', it.inventario || '',
+      INV_ESTADO_LABEL[it.estado] || it.estado || '',
+      it.verificadoPor || '', it.verificadoEn ? fmtDate(it.verificadoEn) : '',
+      it.foto ? 'Sí (ver PDF)' : 'No', it.observaciones || ''];
+  });
+  return { headers: headers, rows: rows };
+}
+function invReporteXlsxBlob(inv, items) {
+  var tabla = invReporteFilas(inv, items);
+  return buildXlsxFromTable(tabla.headers, tabla.rows, 'Inventario');
+}
+function invReporteTexto(inv, items) {
+  var r = invResumen(items);
+  var lineas = ['📦 Inventario: ' + (inv.nombre || ''),
+    'Fecha: ' + (inv.fecha || '') + (inv.area ? ' · Área/sucursal: ' + inv.area : ''),
+    invAvanceTexto(r)];
+  var faltan = (items || []).filter(function (it) { return it.estado === 'pendiente'; });
+  if (faltan.length) {
+    lineas.push('', 'Faltan por verificar:');
+    faltan.forEach(function (it) {
+      lineas.push('• ' + (it.equipo || 'Equipo') + (it.serieEsperada ? ' (serie ' + it.serieEsperada + ')' : ''));
+    });
+  }
+  var dif = (items || []).filter(function (it) { return it.estado === 'diferencia'; });
+  if (dif.length) {
+    lineas.push('', '⚠️ Diferencias de serie:');
+    dif.forEach(function (it) {
+      lineas.push('• ' + (it.equipo || 'Equipo') + ': esperada ' + (it.serieEsperada || '—') +
+        ', capturada ' + (it.serieCapturada || '—'));
+    });
+  }
+  var noEnc = (items || []).filter(function (it) { return it.estado === 'no_encontrado'; });
+  if (noEnc.length) {
+    lineas.push('', 'No encontrados:');
+    noEnc.forEach(function (it) {
+      lineas.push('• ' + (it.equipo || 'Equipo') + (it.serieEsperada ? ' (serie ' + it.serieEsperada + ')' : ''));
+    });
+  }
+  lineas.push('', 'Reporte generado con Checklist de Soporte.');
+  return lineas.join('\n');
+}
+async function invReportePdfBlob(inv, items) {
+  var r = invResumen(items);
+  var rows = [];
+  var images = {};
+  function row(t, f, s, img) { rows.push({ t: pdfSafe(t), f: f || 'F1', s: s || 11, img: img || null }); }
+  row('Checklist de Soporte', 'F2', 18);
+  row('Inventario: ' + (inv.nombre || ''), 'F2', 14);
+  row('Fecha: ' + (inv.fecha || '') + (inv.area ? '  ·  Área/sucursal: ' + inv.area : ''), 'F1', 11);
+  if (inv.creadoPorNombre) row('Creado por: ' + inv.creadoPorNombre, 'F1', 11);
+  row(invAvanceTexto(r), 'F2', 12);
+  row('', 'F1', 11);
+  var marca = { verificado: '[OK] ', diferencia: '[!] ', no_encontrado: '[X] ', pendiente: '[ ] ' };
+  for (var i = 0; i < (items || []).length; i++) {
+    var it = items[i];
+    wrapText((marca[it.estado] || '[ ] ') + (it.equipo || 'Equipo') +
+      ' — ' + (INV_ESTADO_LABEL[it.estado] || it.estado), 78)
+      .forEach(function (ln) { row(ln, 'F2', 11); });
+    var detalle = [];
+    if (invTipoHardwareDe(it)) detalle.push('Tipo: ' + invTipoHardwareDe(it));
+    if (it.serieEsperada) detalle.push('Serie esperada: ' + it.serieEsperada);
+    if (it.serieCapturada) detalle.push('Serie capturada: ' + it.serieCapturada +
+      (it.estado === 'diferencia' ? ' (NO COINCIDE)' : ''));
+    if (it.ubicacion) detalle.push('Ubicación: ' + it.ubicacion);
+    if (it.responsable) detalle.push('Responsable: ' + it.responsable);
+    if (it.inventario) detalle.push('No. inventario: ' + it.inventario);
+    if (it.observaciones) detalle.push('Observaciones: ' + it.observaciones);
+    if (it.verificadoPor) detalle.push('Verificado por: ' + it.verificadoPor +
+      (it.verificadoEn ? ' · ' + fmtDate(it.verificadoEn) : ''));
+    detalle.forEach(function (d) {
+      wrapText('    ' + d, 82).forEach(function (ln) { row(ln, 'F1', 10); });
+    });
+    if (it.foto) {
+      var jpg = null;
+      try { jpg = await dataUrlToJpeg(it.foto, 400); } catch (e) { jpg = null; }
+      if (jpg && jpg.bytes) {
+        var nombre = 'inv' + i;
+        images[nombre] = jpg;
+        var w = 200;
+        var h = Math.min(200, Math.round(w * (jpg.h || 1) / (jpg.w || 1)));
+        row('    Foto del equipo:', 'F1', 10, { name: nombre, w: w, h: h });
+      } else {
+        row('    Foto del equipo: sí (no se pudo incrustar)', 'F1', 10);
+      }
+    }
+    row('', 'F1', 10);
+  }
+  row('Generado el ' + fmtDate(Date.now()) + ' — Checklist de Soporte', 'F1', 10);
+  return assemblePdf(rows, images);
+}
+function invReporteNombre(inv, ext) {
+  return 'inventario-' + (cleanName(inv.nombre) || 'equipos') + '.' + ext;
+}
+async function invCompartirReporte(via) {
+  var inv = invFind(invSeleccionado);
+  if (!inv) { showToast('Abre un inventario para generar su reporte.'); return; }
+  var items = invItemsDe(inv.id);
+  var texto = invReporteTexto(inv, items);
+  if (via === 'xlsx') {
+    var blob = invReporteXlsxBlob(inv, items);
+    var name = invReporteNombre(inv, 'xlsx');
+    try {
+      var Plugins = window.Capacitor && window.Capacitor.Plugins;
+      if (!Plugins || !Plugins.Filesystem || !Plugins.Share) throw new Error('share-no-disponible');
+      var base64 = await blobToBase64(blob);
+      var saved = await Plugins.Filesystem.writeFile({ path: name, data: base64, directory: 'CACHE' });
+      await Plugins.Share.share({
+        title: 'Checklist de Soporte', text: texto, url: saved.uri,
+        dialogTitle: 'Reporte de inventario (Excel)'
+      });
+    } catch (e) {
+      try {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+        showToast('Excel descargado: ' + name + '. Compártelo por WhatsApp o correo desde tus archivos.');
+      } catch (e2) { showToast('No se pudo generar el Excel del reporte.'); }
+    }
     return;
   }
-  if (!tecnicoIACloudOk()) {
-    showToast('Inicia sesión y revisa tu conexión: la aprobación viaja por la nube.');
-    return;
+  var pdfBlob = await invReportePdfBlob(inv, items);
+  var out = { blob: pdfBlob, name: invReporteNombre(inv, 'pdf') };
+  await compartirPdfDoc(out, texto, via === 'mail' ? 'mail' : (via === 'wa' ? 'wa' : 'pdf'),
+    'Reporte de inventario: ' + (inv.nombre || ''));
+}
+// ---- Etiquetas Word 56 × 25 mm para rollo (288) ----
+// Una etiqueta por página, tamaño de página exacto para impresora de
+// rollo: REVISADO, fecha y hora, nombre de quien revisó, serie
+// en letra chica y QR al registro público del equipo. El .docx y el QR
+// se generan en la app, sin dependencias y sin internet.
+// Codificador QR (modo byte, corrección M, versiones 1-10): la URL del
+// registro (~74 caracteres) cabe en la versión 5.
+var QR_M_TABLA = [null,
+  { total: 26, ec: 10, bloques: 1, centros: [], resto: 0 },
+  { total: 44, ec: 16, bloques: 1, centros: [6, 18], resto: 7 },
+  { total: 70, ec: 26, bloques: 1, centros: [6, 22], resto: 7 },
+  { total: 100, ec: 18, bloques: 2, centros: [6, 26], resto: 7 },
+  { total: 134, ec: 24, bloques: 2, centros: [6, 30], resto: 7 },
+  { total: 172, ec: 16, bloques: 4, centros: [6, 34], resto: 7 },
+  { total: 196, ec: 18, bloques: 4, centros: [6, 22, 38], resto: 0 },
+  { total: 242, ec: 22, bloques: 4, centros: [6, 24, 42], resto: 0 },
+  { total: 292, ec: 22, bloques: 5, centros: [6, 26, 46], resto: 0 },
+  { total: 346, ec: 26, bloques: 5, centros: [6, 28, 50], resto: 0 }
+];
+var QR_GF_EXP = [], QR_GF_LOG = [];
+(function () {
+  var x = 1;
+  for (var i = 0; i < 255; i++) {
+    QR_GF_EXP[i] = x; QR_GF_LOG[x] = i;
+    x <<= 1; if (x & 0x100) x ^= 0x11d;
   }
-  if (!aiDisponible()) {
-    showToast('La IA no está disponible (revisa Usuarios → Inteligencia artificial: Ollama o clave de nube).');
-    return;
+  for (var j = 255; j < 512; j++) QR_GF_EXP[j] = QR_GF_EXP[j - 255];
+})();
+function qrGfMul(a, b) {
+  return (!a || !b) ? 0 : QR_GF_EXP[QR_GF_LOG[a] + QR_GF_LOG[b]];
+}
+function qrRsResto(datos, ecLen) {
+  var gen = [1];
+  for (var i = 0; i < ecLen; i++) {
+    var nuevo = new Array(gen.length + 1).fill(0);
+    for (var j = 0; j < gen.length; j++) {
+      nuevo[j] ^= gen[j];
+      nuevo[j + 1] ^= qrGfMul(gen[j], QR_GF_EXP[i]);
+    }
+    gen = nuevo;
   }
-  var problema = document.getElementById('tecnicoIAProblema').value.trim();
-  if (!problema) { showToast('Escribe primero qué le pasa a la PC.'); return; }
-  var ticketTexto = document.getElementById('tecnicoIATicket').value.trim();
-  var estadoEl = document.getElementById('tecnicoIAEstado');
-  var btnCancelar = document.getElementById('btnTecnicoIACancelar');
-  tecnicoIAOcupado = true;
-  document.getElementById('btnTecnicoIAIniciar').disabled = true;
-  btnCancelar.hidden = false;
-  try {
-    var vinculo = await invgateSnapshotParaSesion(ticketTexto);
-    if (vinculo.aviso) estadoEl.textContent = vinculo.aviso;
-    tecnicoIASesionPC = window.TecnicoIA.sesion.crearSesionPC({
-      cloud: window.Cloud,
-      desktop: window.Desktop,
-      motor: window.MotorTecnicoIA,
-      prompt: window.TecnicoIA.prompt,
-      proveedorIA: aiProvider === 'ollama' ? 'ollama' : 'nube',
-      askAI: function (prompt) {
-        aiBusy = true;
-        return askAI(prompt).then(
-          function (txt) { aiBusy = false; return txt; },
-          function (e) { aiBusy = false; throw e; });
-      },
-      alCambiar: function (info) {
-        estadoEl.textContent = info.mensaje || '';
-        if (info.fase === 'esperandoAprobacion') {
-          showToast('⏳ Propuesta enviada: apruébala en tu celular (Técnico IA).');
+  var resto = new Array(ecLen).fill(0);
+  datos.forEach(function (b) {
+    var factor = b ^ resto.shift();
+    resto.push(0);
+    for (var k = 0; k < ecLen; k++) resto[k] ^= qrGfMul(gen[k + 1], factor);
+  });
+  return resto;
+}
+function qrDatosCodewords(bytes, version) {
+  var t = QR_M_TABLA[version];
+  var dataLen = t.total - t.ec * t.bloques;
+  var bits = [];
+  function push(valor, n) {
+    for (var i = n - 1; i >= 0; i--) bits.push((valor >>> i) & 1);
+  }
+  push(0x4, 4); // modo byte
+  push(bytes.length, version >= 10 ? 16 : 8);
+  bytes.forEach(function (b) { push(b, 8); });
+  var capacidad = dataLen * 8;
+  push(0, Math.min(4, capacidad - bits.length));
+  while (bits.length % 8) bits.push(0);
+  var datos = [];
+  for (var i = 0; i < bits.length; i += 8) {
+    var v = 0;
+    for (var j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+    datos.push(v);
+  }
+  for (var p = 0; datos.length < dataLen; p++) datos.push(p % 2 ? 0x11 : 0xec);
+  return datos;
+}
+function qrCodewords(texto) {
+  var bytes = Array.from(new TextEncoder().encode(String(texto)));
+  var version = 0;
+  for (var v = 1; v <= 10; v++) {
+    var t = QR_M_TABLA[v];
+    var dataLen = t.total - t.ec * t.bloques;
+    if (4 + (v >= 10 ? 16 : 8) + bytes.length * 8 <= dataLen * 8) { version = v; break; }
+  }
+  if (!version) throw new Error('El texto del QR es demasiado largo.');
+  var tabla = QR_M_TABLA[version];
+  var datos = qrDatosCodewords(bytes, version);
+  var cortoLen = Math.floor(datos.length / tabla.bloques);
+  var largos = datos.length % tabla.bloques;
+  var bloques = [], pos = 0, i, j;
+  for (i = 0; i < tabla.bloques; i++) {
+    var len = cortoLen + (i >= tabla.bloques - largos ? 1 : 0);
+    var bloque = datos.slice(pos, pos + len); pos += len;
+    bloques.push({ datos: bloque, ec: qrRsResto(bloque, tabla.ec) });
+  }
+  var salida = [];
+  var maxLen = cortoLen + (largos ? 1 : 0);
+  for (i = 0; i < maxLen; i++) {
+    bloques.forEach(function (b) { if (i < b.datos.length) salida.push(b.datos[i]); });
+  }
+  for (j = 0; j < tabla.ec; j++) {
+    bloques.forEach(function (b) { salida.push(b.ec[j]); });
+  }
+  var bits = [];
+  salida.forEach(function (b) {
+    for (var k = 7; k >= 0; k--) bits.push((b >>> k) & 1);
+  });
+  for (var r = 0; r < tabla.resto; r++) bits.push(0);
+  return { version: version, bits: bits };
+}
+function qrMatriz(texto) {
+  var cod = qrCodewords(texto);
+  var version = cod.version;
+  var size = version * 4 + 17;
+  var mod = [], func = [];
+  for (var y = 0; y < size; y++) {
+    mod.push(new Array(size).fill(false));
+    func.push(new Array(size).fill(false));
+  }
+  function setF(x, yy, oscuro) {
+    if (x >= 0 && x < size && yy >= 0 && yy < size) {
+      mod[yy][x] = !!oscuro; func[yy][x] = true;
+    }
+  }
+  function bit(v, i) { return ((v >>> i) & 1) !== 0; }
+  // Temporización
+  for (var i = 0; i < size; i++) {
+    setF(6, i, i % 2 === 0);
+    setF(i, 6, i % 2 === 0);
+  }
+  // Patrones de búsqueda (con separador blanco)
+  [[3, 3], [size - 4, 3], [3, size - 4]].forEach(function (c) {
+    for (var dy = -4; dy <= 4; dy++) {
+      for (var dx = -4; dx <= 4; dx++) {
+        var dist = Math.max(Math.abs(dx), Math.abs(dy));
+        setF(c[0] + dx, c[1] + dy, dist !== 2 && dist !== 4);
+      }
+    }
+  });
+  // Patrones de alineación
+  var centros = QR_M_TABLA[version].centros;
+  centros.forEach(function (cy, iy) {
+    centros.forEach(function (cx, ix) {
+      var esquina = (ix === 0 && iy === 0) ||
+        (ix === 0 && iy === centros.length - 1) ||
+        (ix === centros.length - 1 && iy === 0);
+      if (esquina) return;
+      for (var dy = -2; dy <= 2; dy++) {
+        for (var dx = -2; dx <= 2; dx++) {
+          setF(cx + dx, cy + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1);
         }
       }
     });
-    var resultado = await tecnicoIASesionPC.ejecutar({
-      problema: problema,
-      creadoPorNombre: technicianName(),
-      equipo: {},
-      invgate: vinculo.snapshot
-    });
-    if (vinculo.aviso) showToast(vinculo.aviso);
-    estadoEl.textContent = resultado.motivoCierre === 'ya_quedo'
-      ? 'Listo ✓ La verificación muestra que quedó bien.'
-      : 'Sesión cerrada (' + resultado.motivoCierre + '). Revisa el historial abajo.';
-  } catch (e) {
-    estadoEl.textContent = 'No se pudo completar la sesión: ' +
-      (e && e.provider ? aiErrorText(e) : (e && e.message ? e.message : 'error desconocido')) +
-      ' No se ejecutó ningún arreglo sin tu aprobación.';
-  } finally {
-    tecnicoIAOcupado = false;
-    tecnicoIASesionPC = null;
-    btnCancelar.hidden = true;
-    document.getElementById('btnTecnicoIAIniciar').disabled = false;
-  }
-}
-
-document.getElementById('btnTecnicoIAIniciar').addEventListener('click', tecnicoIAIniciar);
-document.getElementById('btnTecnicoIACancelar').addEventListener('click', function () {
-  if (tecnicoIASesionPC) tecnicoIASesionPC.cancelar();
-  showToast('Cancelando la sesión… Si un arreglo ya está en curso, puede terminar de ejecutarse.');
-});
-document.getElementById('btnTecnicoIAVolver').addEventListener('click', function () { showVista('inicio'); });
-document.getElementById('tecnicoIALista').addEventListener('click', function (e) {
-  var aprobar = e.target.closest('[data-tia-aprobar]');
-  var rechazar = e.target.closest('[data-tia-rechazar]');
-  var detalle = e.target.closest('[data-tia-detalle]');
-  if (aprobar) tecnicoIADecidir(aprobar.getAttribute('data-tia-aprobar'), 'aprobada');
-  else if (rechazar) tecnicoIADecidir(rechazar.getAttribute('data-tia-rechazar'), 'rechazada');
-  else if (detalle) tecnicoIASeleccionar(detalle.getAttribute('data-tia-detalle'));
-});
-
-// =====================================================================
-// Tickets Invgate (286) — seguimiento del ticket vinculado a la
-// sesión Técnico IA. El cliente puro vive en
-// www/invgate/invgate-cliente.js (window.InvgateCliente); aquí solo
-// el pegamento: config (config/invgate vía Cloud), transporte
-// (escritorio IPC nativo / celular CapacitorHttp / respaldo fetch),
-// acciones con confirmación y texto editable, idempotencia por
-// eventos de auditoría y vista de seguimiento.
-// Nada se publica solo: cada acción pide confirmación. La
-// aceptación del usuario nunca se falsifica: se consulta/detecta.
-// Sin token, todo degrada con explicación y Técnico IA sigue igual.
-// =====================================================================
-var invgateConfig = { instancia: 'lapi-it.sd.cloud.invgate.net', usuario: 'api', token: '' };
-var invgateEstadosCache = null;
-var invgateEventosCache = {};   // sesionId -> eventos (auditoría)
-var invgateEventosCargando = {};
-var invgateRefrescos = {};      // sesionId -> {ticket, confirmacion}
-var invgateMisTicketsCache = null;
-var invgateOcupado = false;
-var INVGATE_CORREO_KEY = 'checklist-invgate-correo-v1';
-var INVGATE_AUTOR_KEY = 'checklist-invgate-autor-v1';
-
-function invgateMod() { return window.InvgateCliente || null; }
-function invgateUiActiva() {
-  return !!invgateMod() && (typeof moduloActivo !== 'function' || moduloActivo('invgate'));
-}
-function invgateErrorTexto(e) {
-  return (e && e.message) ? e.message
-    : 'No se pudo completar la operación en Invgate. Revisa tu conexión e inténtalo de nuevo.';
-}
-
-/* Transporte: escritorio por IPC (el main hace HTTPS, sin CORS y
- * con lista cerrada de endpoints); celular por CapacitorHttp
- * (nativo, sin CORS); respaldo fetch con aviso claro si CORS
- * bloquea. El token solo viaja en el header Authorization. */
-function invgateTransporte(peticion) {
-  if (window.Desktop && typeof window.Desktop.invgatePeticion === 'function') {
-    return window.Desktop.invgatePeticion({
-      metodo: peticion.metodo, ruta: peticion.ruta,
-      instancia: invgateConfig.instancia, usuario: invgateConfig.usuario,
-      token: invgateConfig.token, query: peticion.query, form: peticion.form,
-      timeoutMs: peticion.timeoutMs
-    }).then(function (resp) {
-      if (resp && resp.errorCodigo) {
-        var e = new Error(resp.errorMensaje || 'No se pudo llamar a Invgate.');
-        e.codigo = resp.errorCodigo;
-        throw e;
-      }
-      return resp;
-    });
-  }
-  var P = window.Capacitor && window.Capacitor.Plugins;
-  var nativo = window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' &&
-    window.Capacitor.isNativePlatform();
-  if (nativo && P && P.CapacitorHttp && typeof P.CapacitorHttp.request === 'function') {
-    return P.CapacitorHttp.request({
-      url: peticion.url, method: peticion.metodo, headers: peticion.cabeceras,
-      data: peticion.cuerpo || undefined,
-      connectTimeout: peticion.timeoutMs, readTimeout: peticion.timeoutMs
-    }).then(function (resp) {
-      return { status: resp && resp.status, cuerpo: resp && resp.data };
-    }).catch(function (e) {
-      var err = new Error('No se pudo llegar a Invgate desde el celular.');
-      err.codigo = (e && /timeout/i.test(String(e.message || ''))) ? 'timeout' : 'red';
-      throw err;
-    });
-  }
-  return fetchConTimeout(peticion.url, {
-    method: peticion.metodo, headers: peticion.cabeceras, body: peticion.cuerpo || undefined
-  }, peticion.timeoutMs).then(function (resp) {
-    return resp.text().then(function (txt) { return { status: resp.status, cuerpo: txt }; });
-  }).catch(function (e) {
-    var err = new Error('Llamada a Invgate bloqueada o sin red.');
-    err.codigo = (e && e.name === 'AbortError') ? 'timeout' : 'cors';
-    throw err;
   });
-}
-function invgateCliente(cfg) {
-  var mod = invgateMod();
-  if (!mod) return null;
-  cfg = cfg || invgateConfig;
-  return mod.crearCliente({ instancia: cfg.instancia, usuario: cfg.usuario,
-    token: cfg.token, transporte: invgateTransporte });
-}
-
-async function loadInvgateConfig() {
-  if (!CLOUD_ENABLED || !cloudUser || !window.Cloud || !window.Cloud.getInvgateConfig) return;
-  try {
-    var cfg = await window.Cloud.getInvgateConfig();
-    if (cfg) invgateConfig = { instancia: cfg.instancia || invgateConfig.instancia,
-      usuario: cfg.usuario || 'api', token: cfg.token || '' };
-  } catch (e) { /* sin conexión: queda lo último conocido */ }
-  refreshInvgateStatus();
-}
-function refreshInvgateStatus() {
-  var mod = invgateMod();
-  var el = document.getElementById('invgateStatus');
-  if (el && mod) el.textContent = mod.estadoTokenTexto(invgateConfig);
-  var inInst = document.getElementById('fInvgateInstancia');
-  if (inInst && document.activeElement !== inInst) inInst.value = invgateConfig.instancia;
-  var inUsu = document.getElementById('fInvgateUsuario');
-  if (inUsu && document.activeElement !== inUsu) inUsu.value = invgateConfig.usuario;
-  var inTok = document.getElementById('fInvgateToken');
-  if (inTok) inTok.value = ''; // el token guardado nunca se muestra
-}
-
-/* Catálogo de estados en vivo (no se hardcodean ids); best-effort. */
-async function invgateEstados(cliente) {
-  if (invgateEstadosCache) return invgateEstadosCache;
-  try {
-    invgateEstadosCache = await cliente.obtenerEstados();
-  } catch (e) { invgateEstadosCache = {}; }
-  return invgateEstadosCache;
-}
-
-/* Al iniciar la sesión en PC: si hay número y token, trae el ticket
- * y guarda snapshot; si la API falla o no hay token, la sesión se
- * crea igual con solo el número y aviso. */
-async function invgateSnapshotParaSesion(ticketTexto) {
-  var mod = invgateMod();
-  var texto = String(ticketTexto || '').trim();
-  if (!texto || !mod || !invgateUiActiva()) return { snapshot: null, aviso: '' };
-  var id = mod.parsearTicketId(texto);
-  if (!id) {
-    return { snapshot: null,
-      aviso: 'El número de ticket Invgate no es válido (solo dígitos): la sesión se crea sin vínculo.' };
-  }
-  if (!invgateConfig.token) {
-    return { snapshot: mod.snapshotSoloNumero(id),
-      aviso: 'Ticket #' + id + ' vinculado solo con el número: Invgate no tiene token configurado (Usuarios → Tickets Invgate).' };
-  }
-  try {
-    var cliente = invgateCliente();
-    var estados = await invgateEstados(cliente);
-    var ticket = await cliente.obtenerTicket(id, estados);
-    if (ticket.solicitanteId) {
-      try {
-        var u = await cliente.obtenerUsuario(ticket.solicitanteId);
-        if (u && u.nombre) ticket.solicitante = u.nombre;
-      } catch (e) { /* nombre best-effort */ }
+  // Información de versión (7 en adelante)
+  if (version >= 7) {
+    var remV = version;
+    for (var vi = 0; vi < 12; vi++) remV = (remV << 1) ^ ((remV >>> 11) * 0x1f25);
+    var bitsV = (version << 12) | remV;
+    for (var vj = 0; vj < 18; vj++) {
+      var oscuroV = bit(bitsV, vj);
+      setF(size - 11 + (vj % 3), Math.floor(vj / 3), oscuroV);
+      setF(Math.floor(vj / 3), size - 11 + (vj % 3), oscuroV);
     }
-    return { snapshot: mod.snapshotDesdeTicket(ticket), aviso: '' };
-  } catch (e) {
-    return { snapshot: mod.snapshotSoloNumero(id),
-      aviso: 'No se pudo consultar el ticket #' + id + ' en Invgate (' + invgateErrorTexto(e) +
-        ') La sesión se crea igual, vinculada solo con el número.' };
   }
+  // Reservar formato (se dibuja al final) y módulo oscuro
+  function dibujarFormato(mascara) {
+    var datosF = mascara; // corrección M = 00
+    var rem = datosF;
+    for (var i2 = 0; i2 < 10; i2++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+    var bitsF = ((datosF << 10) | rem) ^ 0x5412;
+    var i3;
+    for (i3 = 0; i3 <= 5; i3++) setF(8, i3, bit(bitsF, i3));
+    setF(8, 7, bit(bitsF, 6));
+    setF(8, 8, bit(bitsF, 7));
+    setF(7, 8, bit(bitsF, 8));
+    for (i3 = 9; i3 < 15; i3++) setF(14 - i3, 8, bit(bitsF, i3));
+    for (i3 = 0; i3 < 8; i3++) setF(size - 1 - i3, 8, bit(bitsF, i3));
+    for (i3 = 8; i3 < 15; i3++) setF(8, size - 15 + i3, bit(bitsF, i3));
+    setF(8, size - 8, true);
+  }
+  dibujarFormato(0);
+  // Datos en zigzag, máscara 0: invertir si (x + y) es par
+  var idx = 0;
+  for (var right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (var vert = 0; vert < size; vert++) {
+      for (var j2 = 0; j2 < 2; j2++) {
+        var x = right - j2;
+        var arriba = ((right + 1) & 2) === 0;
+        var yy = arriba ? size - 1 - vert : vert;
+        if (!func[yy][x]) {
+          var oscuro = idx < cod.bits.length ? cod.bits[idx] === 1 : false;
+          idx++;
+          if ((x + yy) % 2 === 0) oscuro = !oscuro;
+          mod[yy][x] = oscuro;
+        }
+      }
+    }
+  }
+  dibujarFormato(0);
+  return { version: version, size: size, modulos: mod };
 }
-
-function invgateTicketHtml(s) {
-  if (!s || !s.invgate || !invgateUiActiva()) return '';
-  var inv = s.invgate;
-  var mod = invgateMod();
-  var partes = ['🎫 Ticket Invgate <b>' + esc(inv.prettyId || ('#' + inv.ticketId)) + '</b>'];
-  if (inv.titulo) partes.push(esc(inv.titulo));
-  if (inv.solicitante) partes.push('Solicitante: ' + esc(inv.solicitante));
-  var html = '<div class="share-note">' + partes.join(' · ') + '</div>';
-  /* Enlace a la instancia (la URL directa al ticket no está
-   * confirmada públicamente: no se inventa el patrón; se muestra
-   * el número para buscarlo). Verificar con la URL real. */
-  html += '<div class="share-note"><a href="' + esc(mod.urlWebTicket(invgateConfig.instancia)) +
-    '" target="_blank" rel="noopener">Abrir Invgate</a> y busca el ticket ' +
-    esc(inv.prettyId || ('#' + inv.ticketId)) + '.</div>';
-  return html;
+// PNG de 1 bit (blanco y negro) sin canvas: zlib con bloques STORED.
+function adler32(bytes) {
+  var a = 1, b = 0;
+  for (var i = 0; i < bytes.length; i++) {
+    a = (a + bytes[i]) % 65521;
+    b = (b + a) % 65521;
+  }
+  return ((b << 16) | a) >>> 0;
 }
-
-function invgateCorreoLocal() {
-  try { return localStorage.getItem(INVGATE_CORREO_KEY) || ''; } catch (e) { return ''; }
+function u32be(n) {
+  return new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
 }
-function invgateGuardarCorreo(correo) {
-  try { localStorage.setItem(INVGATE_CORREO_KEY, correo); } catch (e) { /* sin almacenamiento */ }
+function pngChunk(tipo, datos) {
+  var enc = new TextEncoder();
+  var tipoB = enc.encode(tipo);
+  return concatBytes([u32be(datos.length), tipoB, datos,
+    u32be(crc32(concatBytes([tipoB, datos])))]);
 }
-/* author_id: correo local por dispositivo resuelto con user.by y
- * cacheado; si falta, se pide antes de publicar. */
-async function invgateAsegurarAutor(cliente) {
-  var correo = invgateCorreoLocal();
-  var input = document.getElementById('invgateCorreoDetalle');
-  if (input && input.value.trim()) correo = input.value.trim();
-  if (!correo || correo.indexOf('@') === -1) {
-    var pedido = await showPrompt('Tu correo en Invgate (para publicar con tu nombre):');
-    if (pedido === null) return null;
-    correo = String(pedido).trim();
-    if (!correo || correo.indexOf('@') === -1) {
-      showToast('Escribe un correo válido de Invgate para poder publicar.');
+function qrPngBytes(texto) {
+  var qr = qrMatriz(texto);
+  var escala = 8, borde = 4;
+  var dim = (qr.size + borde * 2) * escala;
+  var rowBytes = Math.ceil(dim / 8);
+  var raw = new Uint8Array(dim * (1 + rowBytes)).fill(0xff);
+  for (var y = 0; y < dim; y++) raw[y * (1 + rowBytes)] = 0; // filtro: ninguno
+  for (var my = 0; my < qr.size; my++) {
+    for (var mx = 0; mx < qr.size; mx++) {
+      if (!qr.modulos[my][mx]) continue;
+      for (var py = 0; py < escala; py++) {
+        var fila = ((my + borde) * escala + py) * (1 + rowBytes) + 1;
+        for (var px = 0; px < escala; px++) {
+          var x = (mx + borde) * escala + px;
+          raw[fila + Math.floor(x / 8)] &= ~(0x80 >> (x % 8));
+        }
+      }
+    }
+  }
+  var partes = [new Uint8Array([0x78, 0x01])];
+  for (var off = 0; off < raw.length;) {
+    var n = Math.min(65535, raw.length - off);
+    var ultimo = off + n >= raw.length;
+    partes.push(new Uint8Array([ultimo ? 1 : 0, n & 255, (n >> 8) & 255,
+      (~n) & 255, ((~n) >> 8) & 255]));
+    partes.push(raw.subarray(off, off + n));
+    off += n;
+  }
+  partes.push(u32be(adler32(raw)));
+  var ihdr = concatBytes([u32be(dim), u32be(dim),
+    new Uint8Array([1, 0, 0, 0, 0])]); // 1 bit, escala de grises
+  return concatBytes([
+    new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', concatBytes(partes)),
+    pngChunk('IEND', new Uint8Array(0))
+  ]);
+}
+// Word (.docx) mínimo: página 56 × 25 mm, una fila (etiqueta) por página.
+var INV_ETIQ_ANCHO_TWIPS = 3175; // 56 mm
+var INV_ETIQ_ALTO_TWIPS = 1417;  // 25 mm
+// Título SOLO de la etiqueta (289, pedido de Gerardo): REVISADO /
+// POR REVISAR. Los estados del resto del módulo, los reportes y la
+// página pública siguen diciendo Verificado / Falta verificar.
+function invEtiquetaTitulo(item) {
+  if (item.estado === 'verificado') return 'REVISADO';
+  if (item.estado === 'diferencia') return 'DIFERENCIA';
+  if (item.estado === 'no_encontrado') return 'NO ENCONTRADO';
+  return 'POR REVISAR';
+}
+function invEtiquetasDocxBlob(inv, items) {
+  var enc = new TextEncoder();
+  var NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
+    'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+    'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" ' +
+    'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+  function parrafo(texto, pt, negrita, opciones) {
+    opciones = opciones || {};
+    var pPr = '<w:pPr>' +
+      (opciones.saltoPagina ? '<w:pageBreakBefore/>' : '') +
+      '<w:spacing w:before="0" w:after="' + (opciones.despues || 0) +
+      '" w:line="' + (opciones.linea || 240) + '" w:lineRule="auto"/>' +
+      (opciones.centro ? '<w:jc w:val="center"/>' : '') + '</w:pPr>';
+    var rPr = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>' +
+      (negrita ? '<w:b/>' : '') +
+      '<w:sz w:val="' + Math.round(pt * 2) + '"/></w:rPr>';
+    return '<w:p>' + pPr + '<w:r>' + rPr +
+      '<w:t xml:space="preserve">' + xmlEsc(texto) + '</w:t></w:r></w:p>';
+  }
+  function parrafoQr(relId, idDibujo) {
+    var emu = 18 * 36000; // QR de 18 × 18 mm
+    return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>' +
+      '<w:jc w:val="center"/></w:pPr><w:r><w:drawing>' +
+      '<wp:inline distT="0" distB="0" distL="0" distR="0">' +
+      '<wp:extent cx="' + emu + '" cy="' + emu + '"/>' +
+      '<wp:effectExtent l="0" t="0" r="0" b="0"/>' +
+      '<wp:docPr id="' + idDibujo + '" name="QR ' + idDibujo + '"/>' +
+      '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>' +
+      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+      '<pic:pic><pic:nvPicPr><pic:cNvPr id="' + idDibujo + '" name="qr' + idDibujo + '.png"/>' +
+      '<pic:cNvPicPr/></pic:nvPicPr>' +
+      '<pic:blipFill><a:blip r:embed="' + relId + '"/>' +
+      '<a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+      '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + emu + '" cy="' + emu + '"/></a:xfrm>' +
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>' +
+      '</pic:pic></a:graphicData></a:graphic></wp:inline>' +
+      '</w:drawing></w:r></w:p>';
+  }
+  var filas = '', relsDoc = '', archivos = [];
+  (items || []).forEach(function (item, i) {
+    var relId = 'rId' + (i + 2);
+    relsDoc += '<Relationship Id="' + relId + '" ' +
+      'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" ' +
+      'Target="media/qr' + (i + 1) + '.png"/>';
+    archivos.push({ name: 'word/media/qr' + (i + 1) + '.png', data: qrPngBytes(invUrlPublica(item)) });
+    var quien = item.verificadoPor || item.creadoPorNombre || '';
+    var serie = item.serieCapturada || item.serieEsperada || '';
+    var tipoEtiqueta = invTipoHardwareDe(item);
+    var equipo = String(item.equipo || '');
+    if (tipoEtiqueta && invNormEncabezado(equipo)
+        .indexOf(invNormEncabezado(tipoEtiqueta)) === -1) {
+      equipo = equipo ? tipoEtiqueta + ' · ' + equipo : tipoEtiqueta;
+    }
+    equipo = equipo.slice(0, 38);
+    filas += '<w:tr><w:trPr><w:cantSplit/>' +
+      '<w:trHeight w:val="1200" w:hRule="atLeast"/></w:trPr>' +
+      '<w:tc><w:tcPr><w:tcW w:w="2050" w:type="dxa"/>' +
+      '<w:tcMar><w:left w:w="80" w:type="dxa"/><w:right w:w="40" w:type="dxa"/>' +
+      '<w:top w:w="40" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/></w:tcMar>' +
+      '<w:vAlign w:val="center"/></w:tcPr>' +
+      parrafo(invEtiquetaTitulo(item), 14, true,
+        { saltoPagina: i > 0, despues: 20, linea: 260 }) +
+      parrafo(invFechaHoraEtiqueta(item.verificadoEn), 9.5, true,
+        { despues: 10, linea: 220 }) +
+      parrafo(invNombreEtiqueta(quien),
+        invNombreEtiquetaPt(invNombreEtiqueta(quien)), true,
+        { despues: 20, linea: 220 }) +
+      (equipo ? parrafo(equipo, 7, false, { despues: 0, linea: 180 }) : '') +
+      (serie ? parrafo('Serie: ' + serie, 7.5, false, { despues: 0, linea: 190 }) : '') +
+      '</w:tc>' +
+      '<w:tc><w:tcPr><w:tcW w:w="1069" w:type="dxa"/>' +
+      '<w:tcMar><w:left w:w="0" w:type="dxa"/><w:right w:w="40" w:type="dxa"/>' +
+      '<w:top w:w="20" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/></w:tcMar>' +
+      '<w:vAlign w:val="center"/></w:tcPr>' +
+      parrafoQr(relId, i + 1) +
+      '</w:tc></w:tr>';
+  });
+  var documento = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:document ' + NS + '><w:body>' +
+    '<w:tbl><w:tblPr><w:tblW w:w="3119" w:type="dxa"/>' +
+    '<w:tblBorders>' +
+    ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (b) {
+      return '<w:' + b + ' w:val="nil" w:sz="0" w:space="0" w:color="auto"/>';
+    }).join('') +
+    '</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2050"/><w:gridCol w:w="1069"/></w:tblGrid>' +
+    filas + '</w:tbl>' +
+    '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/>' +
+    '<w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>' +
+    '<w:sectPr><w:pgSz w:w="' + INV_ETIQ_ANCHO_TWIPS + '" w:h="' + INV_ETIQ_ALTO_TWIPS +
+    '" w:orient="landscape"/>' +
+    '<w:pgMar w:top="28" w:right="28" w:bottom="28" w:left="28" ' +
+    'w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>' +
+    '</w:body></w:document>';
+  var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+    '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Default Extension="png" ContentType="image/png"/>' +
+    '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+    '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
+    '</Types>';
+  var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+    '</Relationships>';
+  var docRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+    relsDoc + '</Relationships>';
+  var estilos = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+    '<w:docDefaults><w:rPrDefault><w:rPr>' +
+    '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="20"/>' +
+    '</w:rPr></w:rPrDefault><w:pPrDefault><w:pPr>' +
+    '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>' +
+    '</w:pPr></w:pPrDefault></w:docDefaults></w:styles>';
+  return zipStored([
+    { name: '[Content_Types].xml', data: enc.encode(contentTypes) },
+    { name: '_rels/.rels', data: enc.encode(rels) },
+    { name: 'word/document.xml', data: enc.encode(documento) },
+    { name: 'word/_rels/document.xml.rels', data: enc.encode(docRels) },
+    { name: 'word/styles.xml', data: enc.encode(estilos) }
+  ].concat(archivos),
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+}
+async function invGenerarEtiquetas() {
+  var inv = invFind(invSeleccionado);
+  if (!inv) { showToast('Abre un inventario para generar sus etiquetas.'); return null; }
+  var alcanceEl = document.getElementById('invEtiquetasAlcance');
+  var alcance = alcanceEl && alcanceEl.value === 'todos' ? 'todos' : 'verificados';
+  var items = invItemsDe(inv.id).filter(function (it) {
+    return alcance === 'todos' || it.estado === 'verificado';
+  });
+  if (!items.length) {
+    showToast(alcance === 'todos'
+      ? 'Este inventario todavía no tiene equipos.'
+      : 'Todavía no hay equipos verificados para etiquetar.');
+    return null;
+  }
+  // Token del QR para cada equipo y registro público creado/refrescado
+  // antes de imprimir: el QR debe abrir el registro en cuanto se
+  // escanee (también equipos viejos sin token y sin sincronizar).
+  var garantia = await invAsegurarRegistrosPublicos(inv, items);
+  var sincronizados = garantia.sincronizados;
+  var blob = invEtiquetasDocxBlob(inv, items);
+  var name = 'etiquetas-' + (cleanName(inv.nombre) || 'inventario') + '.docx';
+  var texto = 'Etiquetas de inventario (56 × 25 mm, rollo): ' + (inv.nombre || '') +
+    ' — ' + items.length + ' etiqueta(s).';
+  try {
+    var Plugins = window.Capacitor && window.Capacitor.Plugins;
+    if (!Plugins || !Plugins.Filesystem || !Plugins.Share) throw new Error('share-no-disponible');
+    var base64 = await blobToBase64(blob);
+    var saved = await Plugins.Filesystem.writeFile({ path: name, data: base64, directory: 'CACHE' });
+    await Plugins.Share.share({
+      title: 'Checklist de Soporte', text: texto, url: saved.uri,
+      dialogTitle: 'Etiquetas de inventario (Word)'
+    });
+  } catch (e) {
+    try {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+      showToast('Word descargado: ' + name + ' (' + items.length +
+        ' etiqueta(s) de 56 × 25 mm para rollo).');
+    } catch (e2) {
+      showToast('No se pudo generar el Word de etiquetas.');
       return null;
     }
   }
-  invgateGuardarCorreo(correo);
-  try {
-    var cache = JSON.parse(localStorage.getItem(INVGATE_AUTOR_KEY) || 'null');
-    if (cache && cache.email === correo && cache.id) return cache;
-  } catch (e) { /* caché corrupta: se resuelve de nuevo */ }
-  var autor = await cliente.resolverAutor(correo);
-  try { localStorage.setItem(INVGATE_AUTOR_KEY, JSON.stringify(autor)); } catch (e) { /* sin almacenamiento */ }
-  return autor;
-}
-
-function invgateObtenerEventos(sesionId) {
-  if (invgateEventosCache[sesionId]) return Promise.resolve(invgateEventosCache[sesionId]);
-  if (!window.Cloud || !window.Cloud.subscribeEventosTecnicoIA) return Promise.resolve([]);
-  return new Promise(function (resolve) {
-    var listo = false;
-    var unsub = window.Cloud.subscribeEventosTecnicoIA(sesionId, function (eventos) {
-      invgateEventosCache[sesionId] = eventos || [];
-      if (!listo) { listo = true; if (unsub) unsub(); resolve(invgateEventosCache[sesionId]); }
-    });
-    setTimeout(function () { if (!listo) { listo = true; if (unsub) unsub(); resolve([]); } }, 4000);
-  });
-}
-async function invgateRegistrarEvento(sesionId, tipo, detalle) {
-  var nombre = technicianName();
-  await window.Cloud.registrarEventoTecnicoIA(sesionId, tipo,
-    String(detalle || '').slice(0, 1000), nombre);
-  var cache = invgateEventosCache[sesionId] || (invgateEventosCache[sesionId] = []);
-  cache.push({ tipo: tipo, detalle: String(detalle || ''), actorNombre: nombre, en: Date.now() });
-}
-
-function invgateConfirmacionDe(s, eventos) {
-  var mod = invgateMod();
-  var refresco = invgateRefrescos[s.id];
-  if (refresco && refresco.confirmacion) return refresco.confirmacion;
-  var seg = mod.derivarSeguimiento(eventos || invgateEventosCache[s.id] || []);
-  if (seg.confirmacion && seg.confirmacion.detalle) {
-    var m = String(seg.confirmacion.detalle).match(/^\[([a-z-]+)\]\s*(.*)$/);
-    if (m) return { codigo: m[1], etiqueta: m[2] };
+  if (sincronizados < items.length) {
+    // También sin conexión/sesión: antes el aviso exigía invCloudOk()
+    // y sin nube la etiqueta salía en silencio con el QR sin registro.
+    showToast('⚠️ ' + (items.length - sincronizados) + ' de ' + items.length +
+      ' QR se activarán cuando el equipo sincronice con la nube ' +
+      '(abre Inventarios con conexión).');
   }
-  if (seg.confirmadoAnalista) {
-    return { codigo: 'confirmado-analista', etiqueta: 'Confirmado como solucionado por el analista' };
-  }
-  return mod.estadoConfirmacion(null, seg.haySolucion);
+  invRenderDetalle();
+  return { blob: blob, name: name, etiquetas: items.length,
+    sincronizados: sincronizados, pendientes: items.length - sincronizados };
 }
-
-function invgateDetalleHtml(s, eventos) {
-  if (!s || !s.invgate || !invgateUiActiva()) return '';
-  var mod = invgateMod();
-  var evs = (eventos && eventos.length) ? eventos : (invgateEventosCache[s.id] || []);
-  var seg = mod.derivarSeguimiento(evs);
-  var conf = invgateConfirmacionDe(s, evs);
-  var html = '<div class="panel" style="box-shadow:none;border:1px solid #e3e8df">' +
-    '<b>🎫 Seguimiento en Invgate</b>' + invgateTicketHtml(s) +
-    '<div class="share-note">Confirmación: <b>' + esc(conf.etiqueta) + '</b></div>';
-  if (!invgateConfig.token) {
-    html += '<div class="share-note">Invgate no tiene token configurado: el administrador lo guarda en Usuarios → Tickets Invgate. Mientras tanto no se puede publicar ni consultar; el Técnico IA funciona igual.</div>';
-  }
-  html += '<div class="field"><label>Tu correo en Invgate (solo este dispositivo)</label>' +
-    '<input id="invgateCorreoDetalle" type="email" placeholder="tu.correo@empresa.com" value="' +
-    esc(invgateCorreoLocal()) + '"></div>';
-  function bloque(accion, titulo, texto, ya, btn) {
-    return '<div class="field"><label>' + esc(titulo) + (ya ? ' — ya publicado ✓' : '') + '</label>' +
-      '<textarea id="invgateTexto-' + accion + '" rows="3"' + (ya ? ' disabled' : '') + '>' +
-      esc(texto) + '</textarea></div>' +
-      '<div class="actions"><button class="btn-dark" data-invgate-accion="' + accion +
-      '" data-invgate-sesion="' + esc(s.id) + '"' + (ya ? ' disabled' : '') + '>' + esc(btn) + '</button></div>';
-  }
-  html += bloque('loReviso', 'Comentario visible «lo reviso» (editable, ej. «lo revisamos»)',
-    mod.textoLoReviso(), !!seg.loReviso, 'Publicar «lo reviso»');
-  html += bloque('nota', 'Nota interna (no la ve el usuario)',
-    mod.textoNotaInterna(s), !!seg.nota, 'Publicar nota interna');
-  html += bloque('solucion', 'Solución visible (pide confirmación al usuario)',
-    mod.textoSolucion(s), !!seg.solucion, 'Publicar solución');
-  html += '<div class="actions">' +
-    '<button class="btn-ghost" data-invgate-accion="confirmacion" data-invgate-sesion="' + esc(s.id) + '">🔄 Consultar confirmación</button>' +
-    '<button class="btn-ghost" data-invgate-accion="confirmado" data-invgate-sesion="' + esc(s.id) + '"' +
-      (seg.confirmadoAnalista ? ' disabled' : '') + '>' +
-      (seg.confirmadoAnalista ? 'Solucionado confirmado ✓' : 'Confirmar solucionado (analista)') + '</button>' +
-    '</div>' +
-    '<div class="share-note">Nada se publica sin tu confirmación y cada acción se publica una sola vez por sesión (queda en el historial). La aceptación del usuario se consulta en Invgate: esta app nunca la marca por él.</div></div>';
-  return html;
+// ---- Render.
+function invEstadoBadge(it) {
+  var cls = it.estado === 'verificado' ? 'b-listo' : (it.estado === 'pendiente' ? 'b-prep' : 'b-entr');
+  var icono = it.estado === 'verificado' ? '✅ ' : (it.estado === 'diferencia' ? '⚠️ ' :
+    (it.estado === 'no_encontrado' ? '🚫 ' : '⏳ '));
+  return '<span class="badge ' + cls + '">' + icono + esc(INV_ESTADO_LABEL[it.estado] || it.estado) + '</span>';
 }
-
-function invgateTextoDe(accion, s) {
-  var el = document.getElementById('invgateTexto-' + accion);
-  if (el && el.value.trim()) return el.value.trim();
-  var mod = invgateMod();
-  if (accion === 'loReviso') return mod.textoLoReviso();
-  if (accion === 'nota') return mod.textoNotaInterna(s);
-  return mod.textoSolucion(s);
-}
-function invgateRerenderDetalle(sesionId) {
-  var s = tecnicoIASesiones.filter(function (x) { return x.id === sesionId; })[0];
-  if (s && tecnicoIASeleccionada === sesionId) {
-    tecnicoIARenderDetalle(s, invgateEventosCache[sesionId] || []);
-  }
-  var vista = document.getElementById('viewInvgate');
-  if (vista && !vista.hidden) invgateRenderSeguimiento();
-}
-
-/* Publica una acción (loReviso/nota/solucion) con idempotencia:
- * si ya hay evento de esa acción, se bloquea el duplicado. */
-async function invgatePublicar(s, accion, eventos) {
-  var mod = invgateMod();
-  var mapa = {
-    loReviso: { tipo: mod.EVENTOS.loReviso, visible: true, esSolucion: false, que: 'el comentario «lo reviso» visible para el usuario' },
-    nota: { tipo: mod.EVENTOS.nota, visible: false, esSolucion: false, que: 'la nota interna (no la ve el usuario)' },
-    solucion: { tipo: mod.EVENTOS.solucion, visible: true, esSolucion: true, que: 'la solución visible, pidiendo confirmación al usuario' }
-  };
-  var def = mapa[accion];
-  if (mod.yaPublicado(eventos, def.tipo)) {
-    showToast('Ya publicado ✓ Esa acción ya se mandó a Invgate en esta sesión; no se duplica.');
-    return false;
-  }
-  var cliente = invgateCliente();
-  var autor = await invgateAsegurarAutor(cliente);
-  if (!autor) return false;
-  var texto = invgateTextoDe(accion, s);
-  var ok = await showConfirm('¿Publicar ' + def.que + ' en el ticket ' +
-    (s.invgate.prettyId || ('#' + s.invgate.ticketId)) + ' de Invgate, como ' +
-    (autor.nombre || autor.email) + '?\n\n«' + texto + '»');
-  if (!ok) return false;
-  await cliente.publicarComentario({ ticketId: s.invgate.ticketId, authorId: autor.id,
-    texto: texto, visible: def.visible, esSolucion: def.esSolucion });
-  try {
-    await invgateRegistrarEvento(s.id, def.tipo,
-      'ticket ' + (s.invgate.prettyId || ('#' + s.invgate.ticketId)) + ' · publicado en Invgate');
-  } catch (e) {
-    showToast('Se publicó en Invgate, pero no se pudo registrar en el historial. No lo vuelvas a publicar.');
-    return true;
-  }
-  showToast('Publicado en Invgate ✓');
-  return true;
-}
-
-async function invgateAccion(sesionId, accion) {
-  if (invgateOcupado) return;
-  var s = tecnicoIASesiones.filter(function (x) { return x.id === sesionId; })[0];
-  if (!s || !s.invgate) return;
-  var mod = invgateMod();
-  if (!mod) { showToast('Actualiza la app para usar Tickets Invgate.'); return; }
-  if (!invgateConfig.token) {
-    showToast('Invgate no tiene token configurado: el administrador lo guarda en Usuarios → Tickets Invgate.');
-    return;
-  }
-  invgateOcupado = true;
-  try {
-    var eventos = await invgateObtenerEventos(sesionId);
-    if (accion === 'confirmacion') {
-      var cliente = invgateCliente();
-      var seg = mod.derivarSeguimiento(eventos);
-      var estados = await invgateEstados(cliente);
-      var r = await cliente.consultarConfirmacion(s.invgate.ticketId, seg.haySolucion, estados);
-      invgateRefrescos[sesionId] = r;
-      await invgateRegistrarEvento(sesionId, mod.EVENTOS.confirmacion,
-        '[' + r.confirmacion.codigo + '] ' + r.confirmacion.etiqueta +
-        ' · estado en Invgate: ' + (r.ticket.estadoNombre || r.ticket.estadoId || '—'));
-      showToast(r.confirmacion.etiqueta);
-    } else if (accion === 'confirmado') {
-      var seg2 = mod.derivarSeguimiento(eventos);
-      if (seg2.confirmadoAnalista) {
-        showToast('Ya confirmado ✓ Esta sesión ya se marcó como solucionada por el analista.');
-        return;
-      }
-      var ok = await showConfirm('¿Confirmas que el ticket ' +
-        (s.invgate.prettyId || ('#' + s.invgate.ticketId)) + ' quedó solucionado?' +
-        (seg2.solucion ? '' : ' Primero se publicará la solución visible en Invgate.') +
-        ' Esto NO marca la aceptación del usuario en Invgate: solo queda registrado aquí y la solución publicada.');
-      if (!ok) return;
-      if (!seg2.solucion) {
-        var publicado = await invgatePublicar(s, 'solucion', eventos);
-        if (!publicado) return;
-        eventos = invgateEventosCache[sesionId] || eventos;
-      }
-      await invgateRegistrarEvento(sesionId, mod.EVENTOS.confirmadoAnalista,
-        'ticket ' + (s.invgate.prettyId || ('#' + s.invgate.ticketId)) +
-        ' · confirmado como solucionado por el analista (sin falsificar la aceptación del usuario)');
-      showToast('Confirmado como solucionado ✓');
-    } else {
-      await invgatePublicar(s, accion, eventos);
-    }
-  } catch (e) {
-    var msg = invgateErrorTexto(e);
-    try {
-      await invgateRegistrarEvento(sesionId, mod.EVENTOS.error,
-        'ticket ' + (s.invgate.prettyId || ('#' + s.invgate.ticketId)) + ' · ' + accion + ': ' + msg);
-    } catch (e2) { /* auditoría best-effort */ }
-    showToast(msg);
-  } finally {
-    invgateOcupado = false;
-    invgateRerenderDetalle(sesionId);
-  }
-}
-
-function invgateActualizarTarjeta() {
-  var small = document.getElementById('invgateSmall');
-  if (!small) return;
-  var n = tecnicoIASesiones.filter(function (s) { return s.invgate; }).length;
-  small.textContent = n
-    ? n + ' sesión(es) con ticket vinculado'
-    : 'seguimiento de tickets vinculados';
-}
-
-function invgateAbrir() {
-  var nota = document.getElementById('invgateNota');
-  var correo = document.getElementById('invgateCorreo');
-  if (correo && document.activeElement !== correo) correo.value = invgateCorreoLocal();
-  if (nota) {
-    nota.textContent = invgateConfig.token
-      ? 'Seguimiento de las sesiones Técnico IA vinculadas a un ticket. Publicar en Invgate siempre pide tu confirmación: nada se manda solo.'
-      : 'Invgate no tiene token configurado: el administrador lo guarda en Usuarios → Tickets Invgate. Puedes ver las sesiones vinculadas, pero no publicar ni consultar hasta que haya token.';
-  }
-  invgateRenderSeguimiento();
-}
-
-function invgateRenderSeguimiento() {
-  var box = document.getElementById('invgateLista');
+function invRenderLista() {
+  var box = document.getElementById('invLista');
   if (!box) return;
-  var conTicket = tecnicoIASesiones.filter(function (s) { return s.invgate; });
-  if (!conTicket.length) {
-    box.innerHTML = '<div class="empty">Todavía no hay sesiones con ticket vinculado. En la PC, al diagnosticar con Técnico IA, escribe el N.º de ticket Invgate para vincularlo.</div>';
+  if (!inventarios.length) {
+    box.innerHTML = '<div class="empty">Todavía no hay inventarios. Crea el primero arriba.</div>';
     return;
   }
-  box.innerHTML = conTicket.map(function (s) {
-    if (!invgateEventosCache[s.id] && !invgateEventosCargando[s.id]) {
-      invgateEventosCargando[s.id] = true;
-      invgateObtenerEventos(s.id).then(function () {
-        delete invgateEventosCargando[s.id];
-        var vista = document.getElementById('viewInvgate');
-        if (vista && !vista.hidden) invgateRenderSeguimiento();
-      });
-    }
-    var conf = invgateConfirmacionDe(s, invgateEventosCache[s.id] || []);
-    var refresco = invgateRefrescos[s.id];
-    var estadoTxt = refresco && refresco.ticket
-      ? (refresco.ticket.estadoNombre || ('Estado ' + refresco.ticket.estadoId))
-      : (s.invgate.titulo ? 'Datos al vincular' : 'Solo número (sin consultar)');
-    return '<div class="card" style="box-shadow:none;border:1px solid #e3e8df">' +
-      invgateTicketHtml(s) +
-      '<div class="share-note">Problema: ' + esc(s.problema || '') + '</div>' +
-      '<div class="share-note">Estado en Invgate: <b>' + esc(estadoTxt) + '</b> · Confirmación: <b>' +
-        esc(conf.etiqueta) + '</b></div>' +
-      '<div class="actions">' +
-      '<button class="btn-ghost btn-mini" data-invgate-refrescar="' + esc(s.id) + '">🔄 Refrescar ticket</button>' +
-      '<button class="btn-ghost btn-mini" data-invgate-ver="' + esc(s.id) + '">Ver sesión y acciones</button>' +
-      '</div></div>';
+  box.innerHTML = inventarios.map(function (inv) {
+    var r = inv.resumen || invResumen(invItemsDe(inv.id));
+    return '<div class="card"><b>' + esc(inv.nombre || 'Inventario') + '</b> ' +
+      '<span class="badge ' + (r.total && !r.pendientes ? 'b-listo' : 'b-prep') + '">' +
+      r.verificados + '/' + r.total + ' verificados</span>' +
+      '<div class="sub">' + esc(inv.fecha || '') + (inv.area ? ' · ' + esc(inv.area) : '') +
+      (cloudRole === 'admin' && inv.creadoPorNombre ? ' · ' + esc(inv.creadoPorNombre) : '') + '</div>' +
+      '<div class="sub">' + esc(invAvanceTexto(r)) + '</div>' +
+      (inv.pendienteSync ? '<div class="sub">⏳ Pendiente de sincronizar</div>' : '') +
+      '<div class="actions"><button class="btn-dark" data-inv-abrir="' + esc(inv.id) + '">' +
+      (invSeleccionado === inv.id ? 'Abierto ✓' : 'Abrir') + '</button>' +
+      '<button class="btn-danger" data-inv-eliminar="' + esc(inv.id) + '">Eliminar</button></div></div>';
   }).join('');
 }
-
-async function invgateRefrescar(sesionId) {
-  var s = tecnicoIASesiones.filter(function (x) { return x.id === sesionId; })[0];
-  if (!s || !s.invgate) return;
-  if (!invgateConfig.token) {
-    showToast('Invgate no tiene token configurado: el administrador lo guarda en Usuarios → Tickets Invgate.');
-    return;
-  }
-  try {
-    var cliente = invgateCliente();
-    var estados = await invgateEstados(cliente);
-    var eventos = await invgateObtenerEventos(sesionId);
-    var seg = invgateMod().derivarSeguimiento(eventos);
-    invgateRefrescos[sesionId] =
-      await cliente.consultarConfirmacion(s.invgate.ticketId, seg.haySolucion, estados);
-    showToast('Ticket actualizado ✓ ' + invgateRefrescos[sesionId].confirmacion.etiqueta);
-  } catch (e) {
-    showToast(invgateErrorTexto(e));
-  }
-  invgateRenderSeguimiento();
+function invRenderDetalleMeta() {
+  var inv = invFind(invSeleccionado);
+  var titulo = document.getElementById('invDetalleTitulo');
+  var meta = document.getElementById('invDetalleMeta');
+  var avance = document.getElementById('invAvance');
+  if (!inv) return;
+  if (titulo) titulo.textContent = '📦 ' + (inv.nombre || 'Inventario');
+  if (meta) meta.textContent = (inv.fecha || '') + (inv.area ? ' · ' + inv.area : '') +
+    (inv.creadoPorNombre ? ' · creado por ' + inv.creadoPorNombre : '');
+  if (avance) avance.textContent = invAvanceTexto(invResumen(invItemsDe(inv.id)));
 }
-
-async function invgateConsultarMisTickets() {
-  var box = document.getElementById('invgateMisTickets');
+function invRenderDetalle() {
+  var panel = document.getElementById('invDetallePanel');
+  var inv = invFind(invSeleccionado);
+  if (!panel) return;
+  if (!inv) { panel.hidden = true; return; }
+  panel.hidden = false;
+  invRenderDetalleMeta();
+  // No reconstruir la lista mientras se escribe una serie (se
+  // perdería el foco con cada eco de la nube).
+  var activo = document.activeElement;
+  if (activo && activo.id && (activo.id.indexOf('invSerie-') === 0 ||
+      activo.id.indexOf('invObs-') === 0 ||
+      activo.id.indexOf('invEdit') === 0)) return;
+  var box = document.getElementById('invItems');
   if (!box) return;
-  if (!invgateConfig.token) {
-    box.innerHTML = '<div class="empty">Invgate no tiene token configurado: el administrador lo guarda en Usuarios → Tickets Invgate.</div>';
+  invObsEnPantalla = {};
+  var items = invItemsDe(inv.id).filter(function (it) {
+    if (invFiltro !== 'todos' && it.estado !== invFiltro) return false;
+    if (invFiltroTipo === 'todos') return true;
+    var tipo = invTipoHardwareDe(it);
+    if (invFiltroTipo === '__sin_tipo__') return !tipo;
+    if (invFiltroTipo === 'Otro') {
+      return !!tipo && INV_TIPOS_HARDWARE.indexOf(tipo) === -1 || tipo === 'Otro';
+    }
+    return tipo === invFiltroTipo;
+  });
+  if (!invItemsDe(inv.id).length) {
+    box.innerHTML = '<div class="empty">Este inventario todavía no tiene equipos: agrégalos a mano o sube un Excel.</div>';
     return;
   }
-  var correo = document.getElementById('invgateCorreo').value.trim() || invgateCorreoLocal();
-  if (!correo || correo.indexOf('@') === -1) {
-    box.innerHTML = '<div class="empty">Escribe tu correo en Invgate arriba para listar tus tickets.</div>';
+  if (!items.length) {
+    box.innerHTML = '<div class="empty">Ningún equipo en este filtro.</div>';
     return;
   }
-  invgateGuardarCorreo(correo);
-  box.innerHTML = '<div class="empty">Consultando Invgate…</div>';
-  try {
-    var cliente = invgateCliente();
-    var estados = await invgateEstados(cliente);
-    var tickets = await cliente.misTickets(correo, estados);
-    invgateMisTicketsCache = tickets;
-    box.innerHTML = tickets.length
-      ? tickets.map(function (t) {
-          return '<div class="share-note">🎫 <b>' + esc(t.prettyId) + '</b> ' + esc(t.titulo) +
-            (t.estadoNombre ? ' · ' + esc(t.estadoNombre) : '') +
-            (t.prioridadNombre ? ' · Prioridad ' + esc(t.prioridadNombre) : '') + '</div>';
-        }).join('')
-      : '<div class="empty">Invgate no devolvió tickets abiertos para ' + esc(correo) + '.</div>';
-  } catch (e) {
-    box.innerHTML = '<div class="empty">No se pudieron consultar tus tickets: ' +
-      esc(invgateErrorTexto(e)) + '</div>';
-  }
+  box.innerHTML = items.map(function (it) {
+    invObsEnPantalla[it.id] = true;
+    var html = '<div class="card"><b>' + esc(it.equipo || 'Equipo') + '</b> ' + invEstadoBadge(it);
+    var datos = [];
+    if (invTipoHardwareDe(it)) datos.push('Tipo: ' + invTipoHardwareDe(it));
+    if (it.serieEsperada) datos.push('Serie esperada: ' + it.serieEsperada);
+    if (it.ubicacion) datos.push('Ubicación: ' + it.ubicacion);
+    if (it.responsable) datos.push('Responsable: ' + it.responsable);
+    if (it.inventario) datos.push('No. inventario: ' + it.inventario);
+    if (datos.length) html += '<div class="sub">' + esc(datos.join(' · ')) + '</div>';
+    if (it.observaciones) html += '<div class="sub">Observaciones: ' + esc(it.observaciones) + '</div>';
+    if (it.serieCapturada) {
+      html += '<div class="sub">Serie capturada: <b>' + esc(it.serieCapturada) + '</b>' +
+        (it.estado === 'diferencia' ? ' ⚠️ no coincide con la esperada' : '') + '</div>';
+    }
+    if (it.verificadoPor) {
+      html += '<div class="sub">Verificado por ' + esc(it.verificadoPor) +
+        (it.verificadoEn ? ' · ' + esc(fmtDate(it.verificadoEn)) : '') + '</div>';
+    }
+    if (it.pendienteSync) html += '<div class="sub">⏳ Pendiente de sincronizar</div>';
+    if (it.foto) html += '<div><img class="foto-serie" src="' + it.foto + '" alt="Foto del equipo"></div>';
+    html += '<div class="row" style="margin-top:8px">' +
+      '<input id="invSerie-' + esc(it.id) + '" placeholder="Serie capturada" value="' +
+      esc(it.serieCapturada || '') + '" style="flex:1">' +
+      '<button class="btn-green" data-inv-verificar="' + esc(it.id) + '">✅ Verificar</button></div>' +
+      '<div class="field" style="margin-top:8px"><label>Observaciones</label>' +
+      '<textarea id="invObs-' + esc(it.id) + '" rows="2" ' +
+      'placeholder="Observaciones (opcional)…">' + esc(it.observaciones || '') +
+      '</textarea></div>' +
+      '<div class="actions">' +
+      '<button class="btn-ghost" data-inv-obs="' + esc(it.id) + '">💾 Guardar observaciones</button>' +
+      '<button class="btn-ghost" data-inv-editar="' + esc(it.id) + '">✏️ Editar equipo</button>' +
+      '<button class="btn-ghost" data-inv-foto="' + esc(it.id) + '">📷 Tomar foto</button>' +
+      (it.foto ? '<button class="btn-ghost" data-inv-ocr="' + esc(it.id) + '">🔍 Leer serie de la foto</button>' : '') +
+      '<button class="btn-ghost" data-inv-noencontrado="' + esc(it.id) + '">🚫 No encontrado</button>' +
+      (it.estado !== 'pendiente' ? '<button class="btn-ghost" data-inv-desmarcar="' + esc(it.id) + '">↩️ Desmarcar</button>' : '') +
+      '<button class="btn-danger" data-inv-eliminar-equipo="' + esc(it.id) + '">Eliminar</button>' +
+      '</div>';
+    if (invEditandoId === it.id) {
+      var tipoActual = invTipoHardwareDe(it);
+      var tipoLibre = (tipoActual && INV_TIPOS_HARDWARE.indexOf(tipoActual) === -1)
+        ? tipoActual : '';
+      html += '<div class="panel" style="margin-top:8px"><b>Editar equipo</b>' +
+        '<div class="grid2">' +
+        '<div class="field"><label>Equipo / modelo</label><input id="invEditEquipo-' + esc(it.id) + '" value="' + esc(it.equipo || '') + '"></div>' +
+        '<div class="field"><label>N.º de serie esperado</label><input id="invEditSerie-' + esc(it.id) + '" value="' + esc(it.serieEsperada || '') + '"></div>' +
+        '<div class="field"><label>Tipo de hardware</label><select id="invEditTipo-' + esc(it.id) + '">' +
+        invTipoHardwareOpcionesHtml(tipoActual) + '</select></div>' +
+        '<div class="field" id="invEditTipoOtroWrap-' + esc(it.id) + '"' +
+        (tipoActual === 'Otro' || tipoLibre ? '' : ' hidden') +
+        '><label>Otro tipo (escríbelo)</label><input id="invEditTipoOtro-' + esc(it.id) +
+        '" value="' + esc(tipoLibre) + '" placeholder="Monitor, tablet, cargador…"></div>' +
+        '<div class="field"><label>Ubicación</label><input id="invEditUbicacion-' + esc(it.id) + '" value="' + esc(it.ubicacion || '') + '"></div>' +
+        '<div class="field"><label>Responsable</label><input id="invEditResponsable-' + esc(it.id) + '" value="' + esc(it.responsable || '') + '"></div>' +
+        '<div class="field full"><label>Observaciones</label><textarea id="invEditObs-' + esc(it.id) + '" rows="2" placeholder="Observaciones (opcional)…">' + esc(it.observaciones || '') + '</textarea></div>' +
+        '</div><div class="actions">' +
+        '<button class="btn-green" data-inv-editar-guardar="' + esc(it.id) + '">💾 Guardar cambios</button>' +
+        '<button class="btn-ghost" data-inv-editar-cancelar="' + esc(it.id) + '">Cancelar</button>' +
+        '</div></div>';
+    }
+    html += '</div>';
+    return html;
+  }).join('');
 }
-
-document.getElementById('tecnicoIADetalle').addEventListener('click', function (e) {
-  var b = e.target.closest('[data-invgate-accion]');
-  if (b) invgateAccion(b.getAttribute('data-invgate-sesion'), b.getAttribute('data-invgate-accion'));
-});
-document.getElementById('invgateLista').addEventListener('click', function (e) {
-  var ref = e.target.closest('[data-invgate-refrescar]');
-  var ver = e.target.closest('[data-invgate-ver]');
-  if (ref) invgateRefrescar(ref.getAttribute('data-invgate-refrescar'));
-  else if (ver) {
-    showVista('tecnicoIA');
-    tecnicoIASeleccionar(ver.getAttribute('data-invgate-ver'));
+document.getElementById('btnInvCrear').addEventListener('click', function () {
+  var inv = invCrear();
+  if (inv) {
+    ['fInvNombre', 'fInvArea'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    showToast('Inventario creado ✓ Agrega equipos a mano o sube un Excel.');
   }
 });
-document.getElementById('btnInvgateVolver').addEventListener('click', function () { showVista('inicio'); });
-document.getElementById('btnInvgateCorreoGuardar').addEventListener('click', function () {
-  var correo = document.getElementById('invgateCorreo').value.trim();
-  if (!correo || correo.indexOf('@') === -1) { showToast('Escribe un correo válido de Invgate.'); return; }
-  invgateGuardarCorreo(correo);
-  showToast('Correo guardado en este dispositivo ✓');
+document.getElementById('invLista').addEventListener('click', function (e) {
+  var abrir = e.target.closest('[data-inv-abrir]');
+  var eliminar = e.target.closest('[data-inv-eliminar]');
+  if (abrir) { invSeleccionar(abrir.getAttribute('data-inv-abrir')); return; }
+  if (eliminar) {
+    var id = eliminar.getAttribute('data-inv-eliminar');
+    var inv = invFind(id);
+    showConfirm('¿Eliminar el inventario «' + ((inv && inv.nombre) || '') +
+      '» con todos sus equipos y verificaciones?').then(function (ok) {
+      if (ok) invEliminarInventario(id);
+    });
+  }
 });
-document.getElementById('btnInvgateMisTickets').addEventListener('click', invgateConsultarMisTickets);
-
+document.getElementById('btnInvEqAgregar').addEventListener('click', function () {
+  var item = invAgregarEquipo();
+  if (item) {
+    ['fInvEqEquipo', 'fInvEqSerie', 'fInvEqUbicacion', 'fInvEqResponsable',
+     'fInvEqTipo', 'fInvEqTipoOtro', 'fInvEqObservaciones'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    var otroWrap = document.getElementById('fInvEqTipoOtroWrap');
+    if (otroWrap) otroWrap.hidden = true;
+    showToast('Equipo agregado ✓');
+  }
+});
+document.getElementById('btnInvExcel').addEventListener('click', function () {
+  if (!invFind(invSeleccionado)) { showToast('Primero crea o abre un inventario.'); return; }
+  document.getElementById('fInvExcel').click();
+});
+document.getElementById('fInvExcel').addEventListener('change', function (e) {
+  var file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (file) invSubirExcelArchivo(file);
+});
+document.getElementById('invFiltros').addEventListener('click', function (e) {
+  var b = e.target.closest('[data-inv-filtro]');
+  if (!b) return;
+  invFiltro = b.getAttribute('data-inv-filtro');
+  invRenderDetalle();
+});
+document.getElementById('fInvEqTipo').addEventListener('change', function (e) {
+  var wrap = document.getElementById('fInvEqTipoOtroWrap');
+  if (wrap) wrap.hidden = e.target.value !== 'Otro';
+});
+document.getElementById('invFiltroTipo').addEventListener('change', function (e) {
+  invFiltroTipo = e.target.value || 'todos';
+  invRenderDetalle();
+});
+// Al salir del campo de observaciones se guardan solas (y al verificar
+// también se leen de la tarjeta): así no se pierde lo escrito si la
+// nube re-renderiza la lista.
+document.getElementById('invItems').addEventListener('change', function (e) {
+  var id = e.target && e.target.id ? String(e.target.id) : '';
+  if (id.indexOf('invObs-') === 0) {
+    invGuardarObservaciones(id.slice('invObs-'.length), e.target.value);
+    return;
+  }
+  if (id.indexOf('invEditTipo-') === 0) {
+    var itemId = id.slice('invEditTipo-'.length);
+    var wrap = document.getElementById('invEditTipoOtroWrap-' + itemId);
+    if (wrap) wrap.hidden = e.target.value !== 'Otro';
+  }
+});
+document.getElementById('invItems').addEventListener('click', function (e) {
+  function idDe(attr) {
+    var el = e.target.closest('[' + attr + ']');
+    return el ? el.getAttribute(attr) : null;
+  }
+  var id;
+  if ((id = idDe('data-inv-verificar'))) { invVerificarConSerie(id); return; }
+  if ((id = idDe('data-inv-obs'))) {
+    invGuardarObservaciones(id);
+    showToast('Observaciones guardadas ✓');
+    return;
+  }
+  if ((id = idDe('data-inv-editar'))) {
+    invEditandoId = invEditandoId === id ? null : id;
+    invRenderDetalle();
+    return;
+  }
+  if ((id = idDe('data-inv-editar-cancelar'))) {
+    invEditandoId = null;
+    invRenderDetalle();
+    return;
+  }
+  if ((id = idDe('data-inv-editar-guardar'))) {
+    var val = function (prefijo) {
+      var el = document.getElementById(prefijo + id);
+      return el ? el.value : '';
+    };
+    var guardado = invEditarEquipo(id, {
+      equipo: val('invEditEquipo-'), serie: val('invEditSerie-'),
+      tipoHardware: invLeerTipoHardware('invEditTipo-' + id, 'invEditTipoOtro-' + id),
+      ubicacion: val('invEditUbicacion-'), responsable: val('invEditResponsable-'),
+      observaciones: val('invEditObs-')
+    });
+    if (guardado) {
+      invEditandoId = null;
+      invRenderDetalle();
+      showToast('Equipo actualizado ✓');
+    }
+    return;
+  }
+  if ((id = idDe('data-inv-foto'))) {
+    invFotoItemId = id;
+    if (!pickPhoto(800, 0.72, function (dataUrl) { invVerificarConFoto(invFotoItemId, dataUrl); })) {
+      document.getElementById('fInvFoto').click();
+    }
+    return;
+  }
+  if ((id = idDe('data-inv-ocr'))) { invLeerSerieFoto(id); return; }
+  if ((id = idDe('data-inv-noencontrado'))) { invMarcarNoEncontrado(id); return; }
+  if ((id = idDe('data-inv-desmarcar'))) { invDesmarcar(id); return; }
+  if ((id = idDe('data-inv-eliminar-equipo'))) {
+    showConfirm('¿Eliminar este equipo del inventario?').then(function (ok) {
+      if (ok) invEliminarEquipo(id);
+    });
+  }
+});
+document.getElementById('fInvFoto').addEventListener('change', function (e) {
+  var file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file || !invFotoItemId) return;
+  var reader = new FileReader();
+  reader.onload = function (ev) {
+    reducePhoto(ev.target.result, 800, 0.72, function (dataUrl) {
+      invVerificarConFoto(invFotoItemId, dataUrl);
+    });
+  };
+  reader.readAsDataURL(file);
+});
+document.getElementById('btnInvReporteXlsx').addEventListener('click', function () { invCompartirReporte('xlsx'); });
+document.getElementById('btnInvReportePdf').addEventListener('click', function () { invCompartirReporte('pdf'); });
+document.getElementById('btnInvReporteWa').addEventListener('click', function () { invCompartirReporte('wa'); });
+document.getElementById('btnInvReporteMail').addEventListener('click', function () { invCompartirReporte('mail'); });
+document.getElementById('btnInvEtiquetas').addEventListener('click', function () { invGenerarEtiquetas(); });
+document.getElementById('btnInvVolver').addEventListener('click', function () { showVista('inicio'); });
+invCargarLocal();
 
 // ---------- Mantenimientos Preventivos (251) ----------
 // Órdenes de servicio con folio: el técnico crea el mantenimiento (desde
@@ -8711,8 +9931,7 @@ document.getElementById('btnGoAlfalab').addEventListener('click', function () { 
 document.getElementById('btnGoAcuse').addEventListener('click', function () { showVista('acuse'); });
 document.getElementById('btnGoCarta').addEventListener('click', function () { showVista('carta'); });
 document.getElementById('btnGoSolucionar').addEventListener('click', function () { showVista('solucionar'); });
-document.getElementById('btnGoTecnicoIA').addEventListener('click', function () { showVista('tecnicoIA'); });
-document.getElementById('btnGoInvgate').addEventListener('click', function () { showVista('invgate'); });
+document.getElementById('btnGoInventarios').addEventListener('click', function () { showVista('inventarios'); });
 document.getElementById('btnGoRemoto').addEventListener('click', function () { showVista('remoto'); });
 // Pantalla remota (277): controles de la vista viewRemoto.
 document.getElementById('btnRemotoCompartir').addEventListener('click', function () { remotoIniciarCompartir(); });
@@ -10200,7 +11419,9 @@ function refreshMantAccess() {
   // solo Inicio y Equipo): el bloqueo se refleja en la tarjeta de
   // Inicio, que es la única entrada a la sección.
 }
-// (280) Módulos activables por el admin: las 10 secciones de Inicio
+// (280) Módulos activables por el admin: las secciones de Inicio
+// (287: salieron Técnico IA y Tickets Invgate, entró Inventarios;
+// quedan 11 módulos)
 // que el admin puede apagar en Usuarios. La config vive en
 // config/modulos (mapa id -> true/false; lo que no está en el mapa
 // se considera activo, así por defecto TODO está activo). Sin
@@ -10218,8 +11439,7 @@ var MODULOS = [
   { id: 'acuse', vista: 'acuse', btn: 'btnGoAcuse', view: 'viewAcuse', nombre: 'Acuse Sistemas' },
   { id: 'carta', vista: 'carta', btn: 'btnGoCarta', view: 'viewCarta', nombre: 'Carta Responsiva' },
   { id: 'solucionar', vista: 'solucionar', btn: 'btnGoSolucionar', view: 'viewSolucionar', nombre: 'Solucionar problemas' },
-  { id: 'tecnicoIA', vista: 'tecnicoIA', btn: 'btnGoTecnicoIA', view: 'viewTecnicoIA', nombre: 'Técnico IA' },
-  { id: 'invgate', vista: 'invgate', btn: 'btnGoInvgate', view: 'viewInvgate', nombre: 'Tickets Invgate' },
+  { id: 'inventarios', vista: 'inventarios', btn: 'btnGoInventarios', view: 'viewInventarios', nombre: 'Inventarios' },
   { id: 'remoto', vista: 'remoto', btn: 'btnGoRemoto', view: 'viewRemoto', nombre: 'Ver pantalla remota' },
 ];
 var VISTA_MODULO = {};
@@ -10315,8 +11535,7 @@ function showVista(v) {
   document.getElementById('viewAcuse').hidden = v !== 'acuse';
   document.getElementById('viewCarta').hidden = v !== 'carta';
   document.getElementById('viewSolucionar').hidden = v !== 'solucionar';
-  document.getElementById('viewTecnicoIA').hidden = v !== 'tecnicoIA';
-  document.getElementById('viewInvgate').hidden = v !== 'invgate';
+  document.getElementById('viewInventarios').hidden = v !== 'inventarios';
   document.getElementById('viewRemoto').hidden = v !== 'remoto';
   document.getElementById('viewUsuarios').hidden = v !== 'usuarios';
   document.getElementById('viewEquipo').hidden = v !== 'equipo';
@@ -10331,8 +11550,7 @@ function showVista(v) {
   if (v === 'acuse') { acusePrefillFecha(); renderAcuseList(); acuseSuscribir(); acuseReintentarPendientes(); }
   if (v === 'carta') { cartaPrefillFecha(); cartaAsignarFolio(); cartaEqRender(); renderCartaList(); cartaSuscribir(); cartaReintentarPendientes(); }
   if (v === 'solucionar') solAbrir();
-  if (v === 'tecnicoIA') tecnicoIAAbrir();
-  if (v === 'invgate') invgateAbrir();
+  if (v === 'inventarios') invAbrir();
   if (v === 'remoto') remotoAbrir();
   document.querySelectorAll('#tabs .tab').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
   window.scrollTo(0, 0);
@@ -10680,9 +11898,7 @@ document.getElementById('btnPassSave').addEventListener('click', function () {
 });
 document.getElementById('btnLogout').addEventListener('click', function () {
   stopEquipo();
-  tecnicoIADesuscribir();
-  invgateConfig = { instancia: 'lapi-it.sd.cloud.invgate.net', usuario: 'api', token: '' };
-  invgateEventosCache = {}; invgateRefrescos = {}; invgateMisTicketsCache = null;
+  invDesuscribir();
   if (cloudUnsub) { cloudUnsub(); cloudUnsub = null; }
   if (cloudDetectadosUnsub) { cloudDetectadosUnsub(); cloudDetectadosUnsub = null; }
   if (cloudMantUnsub) { cloudMantUnsub(); cloudMantUnsub = null; }
@@ -10759,59 +11975,6 @@ document.getElementById('btnOllamaGuardar').addEventListener('click', function (
     refreshAiStatus();
     showToast(provider === 'ollama' ? 'Guardado ✓ — la IA ahora pregunta al servidor Ollama en todos los equipos.' : 'Guardado ✓ — la IA vuelve a Gemini/DeepSeek en todos los equipos.');
   }).catch(function () { showToast('No se pudo guardar. Revisa tu conexión.'); });
-});
-// Tickets Invgate (286): panel admin. El token se guarda en
-// config/invgate (solo admin escribe) y nunca se vuelve a mostrar
-// completo: el campo queda vacío y el estado dice «configurado ••••».
-function invgateConfigDesdeFormulario() {
-  var mod = invgateMod();
-  var instancia = mod ? mod.normalizarInstancia(document.getElementById('fInvgateInstancia').value) : '';
-  var usuario = document.getElementById('fInvgateUsuario').value.trim() || 'api';
-  var tokenNuevo = document.getElementById('fInvgateToken').value.trim();
-  return { instancia: instancia, usuario: usuario,
-    token: tokenNuevo || invgateConfig.token };
-}
-document.getElementById('btnInvgateProbar').addEventListener('click', function () {
-  var status = document.getElementById('invgateStatus');
-  var cfg = invgateConfigDesdeFormulario();
-  if (!cfg.instancia) { showToast('Escribe una instancia válida, ej. lapi-it.sd.cloud.invgate.net'); return; }
-  if (!cfg.token) {
-    if (status) status.textContent = 'Sin token: pega el token de Invgate y pulsa «Probar conexión» (o «Guardar» primero).';
-    return;
-  }
-  if (status) status.textContent = 'Probando conexión con ' + cfg.instancia + '…';
-  invgateCliente(cfg).probarConexion().then(function (r) {
-    if (status) status.textContent = 'Conexión ✓ — Invgate respondió' +
-      (r.version ? ' (versión ' + r.version + ')' : '') +
-      '. Pulsa «Guardar» para dejarlo configurado en todos los equipos.';
-  }).catch(function (e) {
-    if (status) status.textContent = invgateErrorTexto(e);
-  });
-});
-document.getElementById('btnInvgateGuardar').addEventListener('click', function () {
-  var cfg = invgateConfigDesdeFormulario();
-  if (!cfg.instancia) { showToast('Escribe una instancia válida, ej. lapi-it.sd.cloud.invgate.net'); return; }
-  if (!window.Cloud || !window.Cloud.setInvgateConfig) { showToast('Sin conexión a la nube.'); return; }
-  window.Cloud.setInvgateConfig(cfg).then(function () {
-    invgateConfig = cfg;
-    invgateEstadosCache = null;
-    refreshInvgateStatus();
-    showToast(cfg.token
-      ? 'Guardado ✓ — Invgate quedó configurado en todos los equipos (token ••••).'
-      : 'Guardado ✓ — instancia y usuario listos; falta pegar el token para activar Invgate.');
-  }).catch(function () { showToast('No se pudo guardar. Revisa tu conexión.'); });
-});
-document.getElementById('btnInvgateQuitar').addEventListener('click', function () {
-  showConfirm('¿Quitar el token de Invgate? Ya no se podrá publicar ni consultar tickets desde la app hasta guardar uno nuevo.').then(function (ok) {
-    if (!ok) return;
-    var cfg = { instancia: invgateConfig.instancia, usuario: invgateConfig.usuario, token: '' };
-    window.Cloud.setInvgateConfig(cfg).then(function () {
-      invgateConfig = cfg;
-      invgateEstadosCache = null;
-      refreshInvgateStatus();
-      showToast('Token quitado. Invgate quedó apagado en la app.');
-    }).catch(function () { showToast('No se pudo quitar el token. Revisa tu conexión.'); });
-  });
 });
 // (279) Módulos: interruptor por módulo (solo admin; el panel solo
 // se renderiza para el admin en renderModulosPanel).
