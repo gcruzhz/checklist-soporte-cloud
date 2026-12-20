@@ -192,7 +192,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.40</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.41</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -441,7 +441,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.40</div>
+    <div class="line">Versión: 2.5.41</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -781,7 +781,7 @@
         <button class="btn-dark" id="btnInvReporteWa">💬 WhatsApp (PDF)</button>
         <button class="btn-dark" id="btnInvReporteMail">✉️ Correo (PDF)</button>
       </div>
-      <div class="share-note">Etiquetas para rollo de impresora: Word con una etiqueta de 56 × 25 mm por página (REVISADO, fecha y hora, nombre de quien revisó, procedencia —área/sucursal del inventario— y QR al registro del equipo).</div>
+      <div class="share-note">Etiquetas Word para rollo de 56 × 25 mm, una por página (REVISADO, fecha y hora, nombre de quien revisó, procedencia —área/sucursal del inventario— y QR al registro del equipo). Con «🏷️ Etiquetas Word» generas todas y con «🏷️ Etiqueta» en cada equipo generas una sola.</div>
       <div class="actions">
         <select id="invEtiquetasAlcance" aria-label="Equipos para etiquetas">
           <option value="verificados" selected>Solo verificados</option>
@@ -5333,7 +5333,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.40';
+  txt += 'Versión 2.5.41';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
@@ -7630,9 +7630,10 @@ function pngChunk(tipo, datos) {
   return concatBytes([u32be(datos.length), tipoB, datos,
     u32be(crc32(concatBytes([tipoB, datos])))]);
 }
-function qrPngBytes(texto) {
+function qrPngBytes(texto, escala) {
   var qr = qrMatriz(texto);
-  var escala = 8, borde = 4;
+  escala = escala || 8;
+  var borde = 4;
   var dim = (qr.size + borde * 2) * escala;
   var rowBytes = Math.ceil(dim / 8);
   var raw = new Uint8Array(dim * (1 + rowBytes)).fill(0xff);
@@ -7671,6 +7672,20 @@ function qrPngBytes(texto) {
 // Word (.docx) mínimo: página 56 × 25 mm, una fila (etiqueta) por página.
 var INV_ETIQ_ANCHO_TWIPS = 3175; // 56 mm
 var INV_ETIQ_ALTO_TWIPS = 1417;  // 25 mm
+// Zebra GC420t (291): térmica de rollo de 203 dpi (8 puntos/mm).
+// La página sigue exacta 56 × 25 mm y el contenido queda insetado de
+// los bordes; el QR se dibuja a 3 puntos de impresora por módulo
+// (incluida la zona tranquila de 4 módulos por lado). Para la URL
+// actual (QR versión 5, 37 módulos) son 45 × 3 = 135 puntos =
+// 16,89 mm, sin módulos partidos entre puntos de la térmica.
+var INV_ETIQ_MARGEN_TWIPS = 57; // 1,0 mm a los lados
+var INV_ETIQ_MARGEN_VERTICAL_TWIPS = 28; // 0,5 mm arriba/abajo; la tinta queda insetada
+var INV_ETIQ_QR_DPI = 203;
+var INV_ETIQ_QR_PUNTOS_POR_MODULO = 3;
+function invEtiquetaQrEmu(modulos) {
+  var puntos = (modulos + 8) * INV_ETIQ_QR_PUNTOS_POR_MODULO;
+  return Math.round(puntos / INV_ETIQ_QR_DPI * 914400);
+}
 // Título SOLO de la etiqueta (289, pedido de Gerardo): REVISADO /
 // POR REVISAR. Los estados del resto del módulo, los reportes y la
 // página pública siguen diciendo Verificado / Falta verificar.
@@ -7696,12 +7711,11 @@ function invEtiquetasDocxBlob(inv, items) {
       (opciones.centro ? '<w:jc w:val="center"/>' : '') + '</w:pPr>';
     var rPr = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>' +
       (negrita ? '<w:b/>' : '') +
-      '<w:sz w:val="' + Math.round(pt * 2) + '"/></w:rPr>';
+      '<w:color w:val="000000"/><w:sz w:val="' + Math.round(pt * 2) + '"/></w:rPr>';
     return '<w:p>' + pPr + '<w:r>' + rPr +
       '<w:t xml:space="preserve">' + xmlEsc(texto) + '</w:t></w:r></w:p>';
   }
-  function parrafoQr(relId, idDibujo) {
-    var emu = 18 * 36000; // QR de 18 × 18 mm
+  function parrafoQr(relId, idDibujo, emu) {
     return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/>' +
       '<w:jc w:val="center"/></w:pPr><w:r><w:drawing>' +
       '<wp:inline distT="0" distB="0" distL="0" distR="0">' +
@@ -7725,7 +7739,10 @@ function invEtiquetasDocxBlob(inv, items) {
     relsDoc += '<Relationship Id="' + relId + '" ' +
       'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" ' +
       'Target="media/qr' + (i + 1) + '.png"/>';
-    archivos.push({ name: 'word/media/qr' + (i + 1) + '.png', data: qrPngBytes(invUrlPublica(item)) });
+    var urlQr = invUrlPublica(item);
+    var qrEmu = invEtiquetaQrEmu(qrMatriz(urlQr).size);
+    archivos.push({ name: 'word/media/qr' + (i + 1) + '.png',
+      data: qrPngBytes(urlQr, INV_ETIQ_QR_PUNTOS_POR_MODULO) });
     var quien = item.verificadoPor || item.creadoPorNombre || '';
     var serie = item.serieCapturada || item.serieEsperada || '';
     var tipoEtiqueta = invTipoHardwareDe(item);
@@ -7740,45 +7757,47 @@ function invEtiquetasDocxBlob(inv, items) {
     equipo = equipo.slice(0, procedencia ? 26 : 38);
     filas += '<w:tr><w:trPr><w:cantSplit/>' +
       '<w:trHeight w:val="1200" w:hRule="atLeast"/></w:trPr>' +
-      '<w:tc><w:tcPr><w:tcW w:w="2050" w:type="dxa"/>' +
-      '<w:tcMar><w:left w:w="80" w:type="dxa"/><w:right w:w="40" w:type="dxa"/>' +
+      '<w:tc><w:tcPr><w:tcW w:w="2061" w:type="dxa"/>' +
+      '<w:tcMar><w:left w:w="51" w:type="dxa"/><w:right w:w="40" w:type="dxa"/>' +
       '<w:top w:w="40" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/></w:tcMar>' +
       '<w:vAlign w:val="center"/></w:tcPr>' +
       parrafo(invEtiquetaTitulo(item), 14, true,
-        { saltoPagina: i > 0, despues: 20, linea: 260 }) +
+        { saltoPagina: i > 0, despues: 10, linea: 240 }) +
       parrafo(invFechaHoraEtiqueta(item.verificadoEn), 9.5, true,
-        { despues: 10, linea: 220 }) +
+        { despues: 5, linea: 210 }) +
       parrafo(invNombreEtiqueta(quien),
         invNombreEtiquetaPt(invNombreEtiqueta(quien)), true,
-        { despues: procedencia ? 6 : 20, linea: 220 }) +
+        { despues: procedencia ? 4 : 10, linea: 210 }) +
       (procedencia ? parrafo(procedencia,
         invProcedenciaEtiquetaPt(procedencia), true,
-        { despues: 6, linea: 200 }) : '') +
-      (equipo ? parrafo(equipo, 7, false, { despues: 0, linea: 180 }) : '') +
-      (serie ? parrafo('Serie: ' + serie.slice(0, 26), 7.5, false, { despues: 0, linea: 190 }) : '') +
+        { despues: 4, linea: 190 }) : '') +
+      (equipo ? parrafo(equipo, 7, false, { despues: 0, linea: 170 }) : '') +
+      (serie ? parrafo('Serie: ' + serie.slice(0, 26), 7.5, false, { despues: 0, linea: 180 }) : '') +
       '</w:tc>' +
-      '<w:tc><w:tcPr><w:tcW w:w="1069" w:type="dxa"/>' +
+      '<w:tc><w:tcPr><w:tcW w:w="1000" w:type="dxa"/>' +
       '<w:tcMar><w:left w:w="0" w:type="dxa"/><w:right w:w="40" w:type="dxa"/>' +
       '<w:top w:w="20" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/></w:tcMar>' +
       '<w:vAlign w:val="center"/></w:tcPr>' +
-      parrafoQr(relId, i + 1) +
+      parrafoQr(relId, i + 1, qrEmu) +
       '</w:tc></w:tr>';
   });
   var documento = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<w:document ' + NS + '><w:body>' +
-    '<w:tbl><w:tblPr><w:tblW w:w="3119" w:type="dxa"/>' +
+    '<w:tbl><w:tblPr><w:tblW w:w="3061" w:type="dxa"/>' +
     '<w:tblBorders>' +
     ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (b) {
       return '<w:' + b + ' w:val="nil" w:sz="0" w:space="0" w:color="auto"/>';
     }).join('') +
     '</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>' +
-    '<w:tblGrid><w:gridCol w:w="2050"/><w:gridCol w:w="1069"/></w:tblGrid>' +
+    '<w:tblGrid><w:gridCol w:w="2061"/><w:gridCol w:w="1000"/></w:tblGrid>' +
     filas + '</w:tbl>' +
     '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/>' +
     '<w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>' +
     '<w:sectPr><w:pgSz w:w="' + INV_ETIQ_ANCHO_TWIPS + '" w:h="' + INV_ETIQ_ALTO_TWIPS +
     '" w:orient="landscape"/>' +
-    '<w:pgMar w:top="28" w:right="28" w:bottom="28" w:left="28" ' +
+    '<w:pgMar w:top="' + INV_ETIQ_MARGEN_VERTICAL_TWIPS + '" w:right="' +
+    INV_ETIQ_MARGEN_TWIPS + '" w:bottom="' + INV_ETIQ_MARGEN_VERTICAL_TWIPS +
+    '" w:left="' + INV_ETIQ_MARGEN_TWIPS + '" ' +
     'w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>' +
     '</w:body></w:document>';
   var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -7813,14 +7832,21 @@ function invEtiquetasDocxBlob(inv, items) {
   ].concat(archivos),
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
 }
-async function invGenerarEtiquetas() {
+async function invGenerarEtiquetas(itemId) {
   var inv = invFind(invSeleccionado);
   if (!inv) { showToast('Abre un inventario para generar sus etiquetas.'); return null; }
   var alcanceEl = document.getElementById('invEtiquetasAlcance');
   var alcance = alcanceEl && alcanceEl.value === 'todos' ? 'todos' : 'verificados';
-  var items = invItemsDe(inv.id).filter(function (it) {
-    return alcance === 'todos' || it.estado === 'verificado';
-  });
+  var items;
+  if (itemId) {
+    var item = invItemFind(inv.id, itemId);
+    if (!item) { showToast('Ese equipo ya no está en el inventario abierto.'); return null; }
+    items = [item];
+  } else {
+    items = invItemsDe(inv.id).filter(function (it) {
+      return alcance === 'todos' || it.estado === 'verificado';
+    });
+  }
   if (!items.length) {
     showToast(alcance === 'todos'
       ? 'Este inventario todavía no tiene equipos.'
@@ -7833,8 +7859,12 @@ async function invGenerarEtiquetas() {
   var garantia = await invAsegurarRegistrosPublicos(inv, items);
   var sincronizados = garantia.sincronizados;
   var blob = invEtiquetasDocxBlob(inv, items);
-  var name = 'etiquetas-' + (cleanName(inv.nombre) || 'inventario') + '.docx';
-  var texto = 'Etiquetas de inventario (56 × 25 mm, rollo): ' + (inv.nombre || '') +
+  var name = itemId
+    ? 'etiqueta-' + (cleanName(items[0].serieCapturada ||
+        items[0].serieEsperada || items[0].equipo) || 'equipo') + '.docx'
+    : 'etiquetas-' + (cleanName(inv.nombre) || 'inventario') + '.docx';
+  var texto = (itemId ? 'Etiqueta de inventario' : 'Etiquetas de inventario') +
+    ' (56 × 25 mm, rollo): ' + (inv.nombre || '') +
     ' — ' + items.length + ' etiqueta(s).';
   try {
     var Plugins = window.Capacitor && window.Capacitor.Plugins;
@@ -7868,6 +7898,7 @@ async function invGenerarEtiquetas() {
   }
   invRenderDetalle();
   return { blob: blob, name: name, etiquetas: items.length,
+    individual: !!itemId, itemId: itemId || null,
     sincronizados: sincronizados, pendientes: items.length - sincronizados };
 }
 // ---- Render.
@@ -7977,7 +8008,8 @@ function invRenderDetalle() {
       '</textarea></div>' +
       '<div class="actions">' +
       '<button class="btn-ghost" data-inv-obs="' + esc(it.id) + '">💾 Guardar observaciones</button>' +
-      '<button class="btn-ghost" data-inv-editar="' + esc(it.id) + '">✏️ Editar equipo</button>' +
+       '<button class="btn-ghost" data-inv-editar="' + esc(it.id) + '">✏️ Editar equipo</button>' +
+      '<button class="btn-ghost" data-inv-etiqueta="' + esc(it.id) + '">🏷️ Etiqueta</button>' +
       '<button class="btn-ghost" data-inv-foto="' + esc(it.id) + '">📷 Tomar foto</button>' +
       (it.foto ? '<button class="btn-ghost" data-inv-ocr="' + esc(it.id) + '">🔍 Leer serie de la foto</button>' : '') +
       '<button class="btn-ghost" data-inv-noencontrado="' + esc(it.id) + '">🚫 No encontrado</button>' +
@@ -8090,6 +8122,7 @@ document.getElementById('invItems').addEventListener('click', function (e) {
     return el ? el.getAttribute(attr) : null;
   }
   var id;
+  if ((id = idDe('data-inv-etiqueta'))) { invGenerarEtiquetas(id); return; }
   if ((id = idDe('data-inv-verificar'))) { invVerificarConSerie(id); return; }
   if ((id = idDe('data-inv-obs'))) {
     invGuardarObservaciones(id);
