@@ -192,7 +192,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.41</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.43</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -441,7 +441,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.41</div>
+    <div class="line">Versión: 2.5.43</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -781,7 +781,7 @@
         <button class="btn-dark" id="btnInvReporteWa">💬 WhatsApp (PDF)</button>
         <button class="btn-dark" id="btnInvReporteMail">✉️ Correo (PDF)</button>
       </div>
-      <div class="share-note">Etiquetas Word para rollo de 56 × 25 mm, una por página (REVISADO, fecha y hora, nombre de quien revisó, procedencia —área/sucursal del inventario— y QR al registro del equipo). Con «🏷️ Etiquetas Word» generas todas y con «🏷️ Etiqueta» en cada equipo generas una sola.</div>
+      <div class="share-note">El reporte Excel conserva las pestañas y columnas del archivo que subiste y agrega ESTADO y FOTO al final de cada pestaña. Etiquetas Word para rollo de 56 × 25 mm, una por página (REVISADO, fecha y hora, nombre de quien revisó, procedencia —área/sucursal del inventario— y QR al registro del equipo). Con «🏷️ Etiquetas Word» generas todas, con «🏷️ Etiqueta» en cada equipo generas una sola y, en la app de computadora, «🖨️ Imprimir en Zebra» la manda directo a la GC420t.</div>
       <div class="actions">
         <select id="invEtiquetasAlcance" aria-label="Equipos para etiquetas">
           <option value="verificados" selected>Solo verificados</option>
@@ -3100,54 +3100,252 @@ function colLetter(i) {
   while (i >= 0) { s = String.fromCharCode(65 + (i % 26)) + s; i = Math.floor(i / 26) - 1; }
   return s;
 }
-function xlsxCell(r, c, v) {
+function xlsxCell(r, c, v, estilo) {
   var ref = colLetter(c) + r;
-  if (typeof v === 'number') return '<c r="' + ref + '"><v>' + v + '</v></c>';
-  return '<c r="' + ref + '" t="inlineStr"><is><t>' + xmlEsc(v) + '</t></is></c>';
+  var s = estilo ? ' s="' + estilo + '"' : '';
+  if (typeof v === 'number') return '<c r="' + ref + '"' + s + '><v>' + v + '</v></c>';
+  return '<c r="' + ref + '"' + s + ' t="inlineStr"><is><t>' + xmlEsc(v) + '</t></is></c>';
 }
-function buildXlsxFromTable(headers, rows, sheetName) {
+// Nombre de pestaña válido para Excel (máx. 31 caracteres, sin
+// []:*?/\ y sin duplicados aunque cambien mayúsculas/minúsculas).
+function xlsxNombreHoja(nombre, usados) {
+  var limpio = String(nombre == null ? '' : nombre)
+    .replace(/[\[\]:*?\/\\]/g, '-').replace(/\s+/g, ' ').trim()
+    .replace(/^'+|'+$/g, '').slice(0, 31).trim();
+  if (!limpio) limpio = 'Hoja';
+  var base = limpio, n = 2;
+  while (usados[limpio.toLowerCase()]) {
+    var sufijo = ' (' + n + ')';
+    limpio = base.slice(0, 31 - sufijo.length).trim() + sufijo;
+    n++;
+  }
+  usados[limpio.toLowerCase()] = true;
+  return limpio;
+}
+function xlsxDimensionesImagen(bytes, ext) {
+  function be16(o) { return (bytes[o] << 8) | bytes[o + 1]; }
+  function be32(o) {
+    return ((bytes[o] << 24) | (bytes[o + 1] << 16) |
+      (bytes[o + 2] << 8) | bytes[o + 3]) >>> 0;
+  }
+  function le16(o) { return bytes[o] | (bytes[o + 1] << 8); }
+  function le32(o) {
+    return (bytes[o] | (bytes[o + 1] << 8) | (bytes[o + 2] << 16) |
+      (bytes[o + 3] << 24)) >>> 0;
+  }
+  try {
+    if (ext === 'png' && bytes.length >= 24) {
+      return { w: be32(16), h: be32(20) };
+    }
+    if (ext === 'gif' && bytes.length >= 10) {
+      return { w: le16(6), h: le16(8) };
+    }
+    if (ext === 'bmp' && bytes.length >= 26) {
+      return { w: Math.abs(le32(18)), h: Math.abs(le32(22)) };
+    }
+    if ((ext === 'jpg' || ext === 'jpeg') && bytes.length >= 4 &&
+        bytes[0] === 0xff && bytes[1] === 0xd8) {
+      var o = 2;
+      while (o + 9 < bytes.length) {
+        if (bytes[o] !== 0xff) { o++; continue; }
+        var marcador = bytes[o + 1];
+        if (marcador === 0xd8 || marcador === 0x01 ||
+            (marcador >= 0xd0 && marcador <= 0xd7)) { o += 2; continue; }
+        var largo = be16(o + 2);
+        if (largo < 2) break;
+        if ([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7,
+             0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf].indexOf(marcador) !== -1) {
+          return { w: be16(o + 7), h: be16(o + 5) };
+        }
+        o += 2 + largo;
+      }
+    }
+  } catch (e) { /* dimensiones de respaldo abajo */ }
+  return { w: 4, h: 3 };
+}
+// Foto guardada como data URL -> bytes + tamaño de exhibición en la
+// celda (máx. 184 × 112 px, conservando proporción). Solo formatos
+// que Excel incrusta sin conversión: JPEG, PNG, GIF y BMP.
+function xlsxImagenDesdeDataUrl(dataUrl) {
+  var m = String(dataUrl || '').match(
+    /^data:image\/(jpeg|jpg|png|gif|bmp);base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!m) return null;
+  var ext = m[1].toLowerCase();
+  if (ext === 'jpeg') ext = 'jpg';
+  try {
+    var bin = atob(m[2].replace(/\s/g, ''));
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    if (!bytes.length) return null;
+    var dim = xlsxDimensionesImagen(bytes, ext);
+    var escala = Math.min(184 / Math.max(1, dim.w), 112 / Math.max(1, dim.h), 1);
+    return { bytes: bytes, ext: ext,
+      widthPx: Math.max(1, Math.round(dim.w * escala)),
+      heightPx: Math.max(1, Math.round(dim.h * escala)) };
+  } catch (e) { return null; }
+}
+// Libro .xlsx de varias pestañas, con anchos de columna, altos de
+// fila e imágenes incrustadas (xl/drawings + xl/media), sin
+// dependencias. Cada hoja: { nombre, headers, rows, colWidths,
+// rowHeights: { fila1based: puntos }, images: [{ row, col (0-based),
+// bytes, ext, widthPx, heightPx }] }.
+function buildXlsxWorkbook(hojas) {
   var enc = new TextEncoder();
-  var sheetRows = headers ? '<row r="1">' + headers.map(function (h, i) { return xlsxCell(1, i, h); }).join('') + '</row>' : '';
-  var startRow = headers ? 2 : 1;
-  rows.forEach(function (vals, idx) {
-    var r = startRow + idx;
-    sheetRows += '<row r="' + r + '">' + vals.map(function (v, i) { return xlsxCell(r, i, v); }).join('') + '</row>';
+  hojas = (hojas && hojas.length) ? hojas :
+    [{ nombre: 'Hoja1', headers: [], rows: [] }];
+  var usados = { history: true }, media = [], mediaCount = 0;
+  var sheetXmls = [], drawingXmls = [], sheetRels = [], drawingRels = [];
+  var nombres = hojas.map(function (h) {
+    return xlsxNombreHoja(h.nombre || h.name || 'Hoja', usados);
   });
-  var sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + sheetRows + '</sheetData></worksheet>';
+  hojas.forEach(function (hoja, sheetIdx) {
+    var headers = hoja.headers || [], rows = hoja.rows || [];
+    var cols = '';
+    if (hoja.colWidths && hoja.colWidths.length) {
+      cols = '<cols>' + hoja.colWidths.map(function (w, i) {
+        return '<col min="' + (i + 1) + '" max="' + (i + 1) +
+          '" width="' + w + '" customWidth="1"/>';
+      }).join('') + '</cols>';
+    }
+    var sheetRows = '';
+    if (headers.length) {
+      sheetRows += '<row r="1" ht="30" customHeight="1">' +
+        headers.map(function (h, i) { return xlsxCell(1, i, h, 1); }).join('') +
+        '</row>';
+    }
+    var startRow = headers.length ? 2 : 1;
+    rows.forEach(function (vals, idx) {
+      var r = startRow + idx;
+      var ht = hoja.rowHeights && hoja.rowHeights[r];
+      sheetRows += '<row r="' + r + '"' +
+        (ht ? ' ht="' + ht + '" customHeight="1"' : '') + '>' +
+        (vals || []).map(function (v, i) { return xlsxCell(r, i, v); }).join('') +
+        '</row>';
+    });
+    var drawing = '';
+    if (hoja.images && hoja.images.length) {
+      drawing = '<drawing r:id="rId1"/>';
+      var anchors = '', relsDibujo = '';
+      hoja.images.forEach(function (img, imgIdx) {
+        mediaCount++;
+        var mediaName = 'image' + mediaCount + '.' + img.ext;
+        media.push({ name: 'xl/media/' + mediaName, data: img.bytes });
+        var relId = 'rId' + (imgIdx + 1);
+        relsDibujo += '<Relationship Id="' + relId +
+          '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image"' +
+          ' Target="../media/' + mediaName + '"/>';
+        var cx = Math.round((img.widthPx || 160) * 9525);
+        var cy = Math.round((img.heightPx || 120) * 9525);
+        anchors += '<xdr:oneCellAnchor>' +
+          '<xdr:from><xdr:col>' + img.col + '</xdr:col><xdr:colOff>9525</xdr:colOff>' +
+          '<xdr:row>' + img.row + '</xdr:row><xdr:rowOff>9525</xdr:rowOff></xdr:from>' +
+          '<xdr:ext cx="' + cx + '" cy="' + cy + '"/>' +
+          '<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="' + (imgIdx + 2) +
+          '" name="Foto ' + (imgIdx + 1) + '"/><xdr:cNvPicPr/></xdr:nvPicPr>' +
+          '<xdr:blipFill><a:blip r:embed="' + relId + '"/>' +
+          '<a:stretch><a:fillRect/></a:stretch></xdr:blipFill>' +
+          '<xdr:spPr><a:xfrm><a:off x="0" y="0"/>' +
+          '<a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm>' +
+          '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr>' +
+          '</xdr:pic><xdr:clientData/></xdr:oneCellAnchor>';
+      });
+      drawingXmls[sheetIdx] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"' +
+        ' xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"' +
+        ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        anchors + '</xdr:wsDr>';
+      drawingRels[sheetIdx] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        relsDibujo + '</Relationships>';
+      sheetRels[sheetIdx] = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing"' +
+        ' Target="../drawings/drawing' + (sheetIdx + 1) + '.xml"/></Relationships>';
+    }
+    sheetXmls.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"' +
+      ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      (headers.length
+        ? '<sheetViews><sheetView workbookViewId="0">' +
+          '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' +
+          '<selection pane="bottomLeft" activeCell="A2" sqref="A2"/>' +
+          '</sheetView></sheetViews>'
+        : '') +
+      cols + '<sheetData>' + sheetRows + '</sheetData>' + drawing +
+      '</worksheet>');
+  });
   var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
     '<Default Extension="xml" ContentType="application/xml"/>' +
+    '<Default Extension="jpg" ContentType="image/jpeg"/>' +
+    '<Default Extension="jpeg" ContentType="image/jpeg"/>' +
+    '<Default Extension="png" ContentType="image/png"/>' +
+    '<Default Extension="gif" ContentType="image/gif"/>' +
+    '<Default Extension="bmp" ContentType="image/bmp"/>' +
     '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
-    '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+    hojas.map(function (h, i) {
+      return '<Override PartName="/xl/worksheets/sheet' + (i + 1) +
+        '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+        (drawingXmls[i]
+          ? '<Override PartName="/xl/drawings/drawing' + (i + 1) +
+            '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>'
+          : '');
+    }).join('') +
     '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>';
   var rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
   var workbook = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
-    '<sheets><sheet name="' + xmlEsc(sheetName) + '" sheetId="1" r:id="rId1"/></sheets></workbook>';
+    '<sheets>' + nombres.map(function (nombre, i) {
+      return '<sheet name="' + xmlEsc(nombre) + '" sheetId="' + (i + 1) +
+        '" r:id="rId' + (i + 1) + '"/>';
+    }).join('') + '</sheets></workbook>';
   var wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
-    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
-    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+    hojas.map(function (h, i) {
+      return '<Relationship Id="rId' + (i + 1) +
+        '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"' +
+        ' Target="worksheets/sheet' + (i + 1) + '.xml"/>';
+    }).join('') +
+    '<Relationship Id="rId' + (hojas.length + 1) +
+    '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
   var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<fonts><font><sz val="11"/><name val="Calibri"/></font></fonts>' +
+    '<fonts><font><sz val="11"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
     '<fills><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
     '<borders><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
     '<cellStyleXfs><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs>' +
+    '<cellXfs><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">' +
+    '<alignment vertical="center" wrapText="1"/></xf></cellXfs>' +
     '<cellStyles><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
-  return zipStored([
+  var archivos = [
     { name: '[Content_Types].xml', data: enc.encode(contentTypes) },
     { name: '_rels/.rels', data: enc.encode(rels) },
     { name: 'xl/workbook.xml', data: enc.encode(workbook) },
     { name: 'xl/_rels/workbook.xml.rels', data: enc.encode(wbRels) },
-    { name: 'xl/worksheets/sheet1.xml', data: enc.encode(sheet) },
     { name: 'xl/styles.xml', data: enc.encode(styles) }
-  ]);
+  ];
+  sheetXmls.forEach(function (xml, i) {
+    archivos.push({ name: 'xl/worksheets/sheet' + (i + 1) + '.xml',
+      data: enc.encode(xml) });
+    if (sheetRels[i]) {
+      archivos.push({ name: 'xl/worksheets/_rels/sheet' + (i + 1) + '.xml.rels',
+        data: enc.encode(sheetRels[i]) });
+      archivos.push({ name: 'xl/drawings/drawing' + (i + 1) + '.xml',
+        data: enc.encode(drawingXmls[i]) });
+      archivos.push({ name: 'xl/drawings/_rels/drawing' + (i + 1) + '.xml.rels',
+        data: enc.encode(drawingRels[i]) });
+    }
+  });
+  return zipStored(archivos.concat(media));
+}
+function buildXlsxFromTable(headers, rows, sheetName) {
+  return buildXlsxWorkbook([{ nombre: sheetName || 'Hoja1',
+    headers: headers, rows: rows }]);
 }
 function buildXlsx(preps) {
   var headers = ['Tipo', 'Marca', 'Modelo', 'No. de serie', 'No. de inventario', 'Hostname', 'CPU', 'RAM', 'Disco', 'IP', 'AnyDesk', 'Redes', 'Usuario', 'Área', 'Correo', 'Analista', 'Estado', 'Avance %', 'Puntos N/A', 'Creado', 'Entregado', 'Reasignaciones'];
@@ -5333,7 +5531,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.41';
+  txt += 'Versión 2.5.43';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
@@ -6505,7 +6703,7 @@ function invCrear(nombre, fecha, area) {
     creadoPor: cloudUser ? cloudUser.uid : '',
     creadoPorNombre: technicianName(),
     createdAt: Date.now(), updatedAt: Date.now(),
-    resumen: invResumen([]), pendienteSync: true
+    resumen: invResumen([]), pendienteSync: true, excelHojas: []
   };
   inventarios.unshift(inv);
   invItemsPorInv[inv.id] = [];
@@ -6590,6 +6788,11 @@ function invNuevoItem(inv, datos) {
     observaciones: String(datos.observaciones || '').trim(),
     estado: 'pendiente', serieCapturada: '', foto: '',
     verificadoPor: '', verificadoEn: null,
+    // Origen del Excel subido (293): pestaña + columnas originales
+    // completas, para que el reporte final reproduzca su archivo.
+    origenExcel: datos.origenExcel
+      ? JSON.parse(JSON.stringify(datos.origenExcel)) : null,
+    hojaOrigen: datos.hoja || (datos.origenExcel && datos.origenExcel.hoja) || '',
     creadoPor: inv ? inv.creadoPor : (cloudUser ? cloudUser.uid : ''),
     creadoPorNombre: technicianName(),
     createdAt: Date.now(), updatedAt: Date.now(), pendienteSync: true
@@ -6668,14 +6871,46 @@ function invGuardarObservaciones(itemId, observaciones, invId) {
 // presente (o repetida dentro del mismo archivo, también entre
 // pestañas). Si los equipos traen `hoja` (importación multi-pestaña)
 // devuelve además el desglose por pestaña para el resumen.
-function invImportarEquipos(lista, invId) {
+// Estructura del Excel subido (293): pestañas y encabezados en el
+// orden original, guardados en el inventario para reproducir el
+// archivo en el reporte final aunque una pestaña quede sin equipos
+// nuevos (duplicados) o se agreguen equipos a mano después.
+function invRegistrarEstructuraExcel(inv, infoHojas, lista) {
+  if (!inv) return;
+  if (!Array.isArray(inv.excelHojas)) inv.excelHojas = [];
+  function registrar(nombre, encabezados) {
+    nombre = String(nombre || '').trim();
+    if (!nombre || !encabezados || !encabezados.length) return;
+    var existente = null;
+    inv.excelHojas.forEach(function (h) {
+      if (String(h.nombre || '').toLowerCase() === nombre.toLowerCase()) {
+        existente = h;
+      }
+    });
+    if (existente) existente.encabezados = encabezados.slice();
+    else inv.excelHojas.push({ nombre: nombre, encabezados: encabezados.slice() });
+  }
+  (infoHojas || []).forEach(function (h) {
+    if (h && !h.saltada) registrar(h.nombre, h.encabezados);
+  });
+  (lista || []).forEach(function (datos) {
+    if (datos && datos.origenExcel) {
+      registrar(datos.origenExcel.hoja, datos.origenExcel.encabezados);
+    }
+  });
+}
+function invImportarEquipos(lista, invId, infoHojas) {
   var inv = invFind(invId || invSeleccionado);
   if (!inv) return { agregados: 0, duplicados: 0, porHoja: [] };
+  invRegistrarEstructuraExcel(inv, infoHojas, lista);
   if (!invItemsPorInv[inv.id]) invItemsPorInv[inv.id] = [];
-  var series = {};
+  var clavesOrigen = {}, seriesSinOrigen = {};
   invItemsPorInv[inv.id].forEach(function (it) {
-    var s = invNormSerie(it.serieEsperada);
-    if (s) series[s] = true;
+    var clave = invClaveOrigenExcel(it);
+    if (clave) clavesOrigen[clave] = true;
+    else if (invSerieReal(it.serieEsperada)) {
+      seriesSinOrigen[invNormSerie(it.serieEsperada)] = true;
+    }
   });
   var agregados = 0, duplicados = 0;
   var porHoja = [], porHojaIdx = {};
@@ -6691,13 +6926,17 @@ function invImportarEquipos(lista, invId) {
     var item = invNuevoItem(inv, datos);
     if (!item.equipo && !item.serieEsperada) return;
     var conteo = conteoHoja(datos && datos.hoja);
-    var s = invNormSerie(item.serieEsperada);
-    if (s && series[s]) {
+    var claveOrigen = invClaveOrigenExcel(datos);
+    var serieReal = invSerieReal(item.serieEsperada)
+      ? invNormSerie(item.serieEsperada) : '';
+    if ((claveOrigen && clavesOrigen[claveOrigen]) ||
+        (serieReal && seriesSinOrigen[serieReal])) {
       duplicados++;
       if (conteo) conteo.duplicados++;
       return;
     }
-    if (s) series[s] = true;
+    if (claveOrigen) clavesOrigen[claveOrigen] = true;
+    else if (serieReal) seriesSinOrigen[serieReal] = true;
     invItemsPorInv[inv.id].push(item);
     agregados++;
     if (conteo) conteo.agregados++;
@@ -6710,6 +6949,19 @@ function invImportarEquipos(lista, invId) {
 }
 function invNormSerie(s) {
   return String(s == null ? '' : s).toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+// Serie de relleno (S/N, N/A, sin serie…): no identifica un equipo,
+// así que no deduplica; cada fila con S/N es un equipo distinto.
+function invSerieReal(s) {
+  var n = invNormSerie(s);
+  if (!n || /^0+$/.test(n)) return false;
+  return ['SN', 'NA', 'SIN', 'SINSERIE', 'NOAPLICA', 'NINGUNA',
+    'PENDIENTE', 'XXX'].indexOf(n) === -1;
+}
+function invClaveOrigenExcel(datos) {
+  var o = datos && datos.origenExcel;
+  if (!o || !o.hoja || !o.fila) return '';
+  return String(o.hoja).trim().toLowerCase() + '|' + o.fila;
 }
 function invVerificarConSerie(itemId, serie, invId, observaciones) {
   var inv = invFind(invId || invSeleccionado);
@@ -7069,7 +7321,7 @@ function invCampoDeEncabezado(h) {
       n === 'tipodeequipo' || n === 'hardware' || n === 'categoria' ||
       n === 'periferico') return 'tipoHardware';
   if (n.indexOf('marca') !== -1 || n.indexOf('fabricante') !== -1) return 'marca';
-  if (n.indexOf('equipo') !== -1 ||
+  if (n.indexOf('equipo') !== -1 || n.indexOf('adaptador') !== -1 ||
       n.indexOf('descripcion') !== -1 || n.indexOf('articulo') !== -1 ||
       n.indexOf('dispositivo') !== -1 || n.indexOf('nombre') !== -1 ||
       n === 'activo') return 'equipo';
@@ -7092,7 +7344,7 @@ function invEquiposDesdeFilas(filas) {
   });
   if (!filas.length) {
     return { equipos: [], conEncabezados: false, reconocidos: 0,
-      encabezadoFuerte: false };
+      encabezadoFuerte: false, encabezados: [] };
   }
   var mapa = null, filaEnc = -1, reconocidosMapa = 0, fuerteMapa = false;
   var respaldo = null;
@@ -7128,6 +7380,9 @@ function invEquiposDesdeFilas(filas) {
     mapa = respaldo.mapa; filaEnc = respaldo.filaEnc;
     reconocidosMapa = respaldo.reconocidos;
   }
+  var encabezados = mapa
+    ? filas[filaEnc].map(function (c) { return String(c || '').trim(); })
+    : ['Equipo', 'Serie', 'Ubicación', 'Responsable'];
   var equipos = [];
   var inicio = mapa ? filaEnc + 1 : 0;
   for (var r = inicio; r < filas.length; r++) {
@@ -7173,10 +7428,35 @@ function invEquiposDesdeFilas(filas) {
         inventario: '', marca: '', modelo: '', observaciones: '', tipoHardware: ''
       };
     }
-    if (eq.equipo || eq.serieEsperada) equipos.push(eq);
+    if (!eq.equipo && !eq.serieEsperada && mapa) {
+      for (var fi = 0; fi < fila.length; fi++) {
+        var celdaFila = String(fila[fi] == null ? '' : fila[fi]).trim();
+        if (celdaFila && String(encabezados[fi] || '').trim() !== '#') {
+          eq.equipo = celdaFila.slice(0, 80);
+          break;
+        }
+      }
+    }
+    if (eq.equipo || eq.serieEsperada) {
+      // Fila original completa (293): todas las columnas tal como
+      // venían (RAM, PROCESADOR, FUNCIONA, etc.), en orden y con
+      // duplicados si los hubiera, para el reporte final.
+      var totalColumnas = Math.max(encabezados.length, fila.length);
+      var columnas = [];
+      for (var ci = 0; ci < totalColumnas; ci++) {
+        columnas.push({
+          nombre: encabezados[ci] || ('Columna ' + (ci + 1)),
+          valor: fila[ci] == null ? '' : String(fila[ci])
+        });
+      }
+      eq.origenExcel = { hoja: '', encabezados: encabezados.slice(),
+        columnas: columnas, fila: r + 1 };
+      equipos.push(eq);
+    }
   }
   return { equipos: equipos, conEncabezados: !!mapa,
-    reconocidos: reconocidosMapa, encabezadoFuerte: fuerteMapa };
+    reconocidos: reconocidosMapa, encabezadoFuerte: fuerteMapa,
+    encabezados: encabezados, filaEncabezado: mapa ? filaEnc + 1 : 0 };
 }
 // Hojas del workbook ([{ nombre, filas }]) -> equipos de TODAS las
 // pestañas juntas, con el resultado por hoja para el resumen. En un
@@ -7201,10 +7481,12 @@ function invEquiposDesdeHojas(hojas) {
       if (!eq.tipoHardware && tipoHoja) eq.tipoHardware = tipoHoja;
       if (!eq.equipo && eq.tipoHardware) eq.equipo = eq.tipoHardware;
       eq.hoja = nombre;
+      if (eq.origenExcel) eq.origenExcel.hoja = nombre;
       equipos.push(eq);
     });
     info.push({ nombre: nombre, tipoHoja: tipoHoja,
       equipos: deHoja, total: deHoja.length,
+      encabezados: parsed.encabezados || [],
       conEncabezados: parsed.conEncabezados,
       saltada: saltada,
       motivo: saltada ? 'sin encabezados reconocibles' : '' });
@@ -7250,6 +7532,13 @@ async function invSubirExcelArchivo(file) {
     var parsed, infoHojas = null;
     if (/\.csv$/i.test(file.name || '')) {
       parsed = invEquiposDesdeFilas(invParseCsv(await file.text()));
+      parsed.equipos.forEach(function (eq) {
+        eq.hoja = 'CSV';
+        if (eq.origenExcel) eq.origenExcel.hoja = 'CSV';
+      });
+      infoHojas = [{ nombre: 'CSV', total: parsed.equipos.length,
+        encabezados: parsed.encabezados || [], saltada: false,
+        conEncabezados: parsed.conEncabezados }];
     } else {
       parsed = invEquiposDesdeHojas(
         await invParseXlsxHojas(await file.arrayBuffer()));
@@ -7264,7 +7553,7 @@ async function invSubirExcelArchivo(file) {
       showToast('No se encontraron equipos en el archivo.');
       return parsed;
     }
-    var res = invImportarEquipos(parsed.equipos);
+    var res = invImportarEquipos(parsed.equipos, null, infoHojas);
     var msg = invMensajeImportacionExcel(res, infoHojas);
     if (status) status.textContent = msg;
     showToast(msg);
@@ -7279,23 +7568,277 @@ async function invSubirExcelArchivo(file) {
   }
 }
 // ---- Reporte de lo verificado (Excel y PDF con fotos).
+// Excel final (293): si el inventario vino de un Excel subido, el
+// reporte reproduce sus mismas pestañas y columnas en el mismo
+// orden, con los valores originales conservados en cada equipo, y
+// agrega ESTADO y FOTO al final de cada pestaña. Los equipos
+// agregados a mano van a la pestaña de su tipo (o una propia) con
+// las columnas de esa pestaña llenadas desde los campos de la app.
+// Sin Excel de origen (inventario a mano o importado antes de la
+// esta versión), una pestaña por tipo de equipo.
+var INV_REPORTE_COLUMNAS_BASE = ['Equipo / modelo', 'Tipo', 'Marca', 'Modelo',
+  'Serie esperada', 'Serie capturada', 'Ubicación', 'Procedencia',
+  'Responsable', 'No. inventario', 'Observaciones'];
+function invReporteEstadoTexto(it) {
+  var texto = INV_ESTADO_LABEL[it.estado] || it.estado || 'Falta verificar';
+  if (it.estado === 'diferencia' && it.serieCapturada) {
+    texto += ' · serie capturada: ' + it.serieCapturada;
+  }
+  if (it.verificadoPor || it.verificadoEn) {
+    texto += ' — ' + (it.verificadoPor || '') +
+      (it.verificadoEn ? ' · ' + fmtDate(it.verificadoEn) : '');
+  }
+  return texto;
+}
+function invReporteFilaGenerica(inv, it) {
+  return [it.equipo || '', invTipoHardwareDe(it) || '—',
+    it.marca || '', it.modelo || '',
+    it.serieEsperada || '', it.serieCapturada || '',
+    it.ubicacion || '', invProcedenciaEtiqueta(inv, it),
+    it.responsable || '', it.inventario || '', it.observaciones || ''];
+}
 function invReporteFilas(inv, items) {
-  var headers = ['Equipo / modelo', 'Tipo', 'Serie esperada', 'Serie capturada', 'Ubicación',
-    'Responsable', 'No. inventario', 'Estado', 'Verificado por', 'Fecha y hora', 'Foto',
-    'Observaciones'];
+  var headers = INV_REPORTE_COLUMNAS_BASE.concat(['ESTADO', 'FOTO']);
   var rows = (items || []).map(function (it) {
-    return [it.equipo || '', invTipoHardwareDe(it) || '—',
-      it.serieEsperada || '', it.serieCapturada || '',
-      it.ubicacion || '', it.responsable || '', it.inventario || '',
-      INV_ESTADO_LABEL[it.estado] || it.estado || '',
-      it.verificadoPor || '', it.verificadoEn ? fmtDate(it.verificadoEn) : '',
-      it.foto ? 'Sí (ver PDF)' : 'No', it.observaciones || ''];
+    return invReporteFilaGenerica(inv, it).concat([
+      invReporteEstadoTexto(it), it.foto ? 'Sí' : 'No']);
   });
   return { headers: headers, rows: rows };
 }
+// Nombre de pestaña para un tipo cuando no hay pestaña de origen:
+// plural como en el archivo de Gerardo (Radios, Impresoras…).
+function invReporteNombrePestanaTipo(tipo) {
+  var t = invNormalizarTipoHardware(tipo);
+  var mapa = {
+    'Computadora/Laptop': 'Computadoras y laptops',
+    'Impresora': 'Impresoras', 'Radio': 'Radios', 'Mochila': 'Mochilas',
+    'Mouse': 'Mouse', 'Teclado': 'Teclados',
+    'Escáner de pistola': 'Escáneres de pistola', 'Otro': 'Otros',
+    'Cable': 'Cables', 'Adaptador': 'Adaptadores',
+    'Nobreak': 'Nobreaks', 'No break': 'Nobreaks', 'UPS': 'Nobreaks',
+    'Periferico': 'Periféricos', 'Periférico': 'Periféricos'
+  };
+  if (!t) return 'Sin tipo';
+  if (mapa[t]) return mapa[t];
+  if (/s$/i.test(t)) return t;
+  if (/[aeiouáéíóú]$/i.test(t)) return t + 's';
+  return t + 'es';
+}
+function invReporteAnchoColumna(encabezado) {
+  var n = invNormEncabezado(encabezado);
+  var anchos = {
+    '': 14, departamento: 20, area: 18, usuario: 20, responsable: 20,
+    tipo: 16, equipo: 26, adaptador: 24, marca: 16, modelo: 20,
+    serie: 24, serieesperada: 24, seriecapturada: 24, ram: 12,
+    almacenamiento: 18, procesador: 22, so: 14, cargador: 14,
+    funciona: 12, observaciones: 36, ubicacion: 20, procedencia: 20,
+    noinvetario: 16, noinvetario2: 16, inventario: 16,
+    estado: 38, foto: 28
+  };
+  if (String(encabezado || '').trim() === '#') return 6;
+  if (n === 'equipomodelo') return 28;
+  if (n === 'noinventario') return 16;
+  return anchos[n] || Math.min(30, Math.max(13,
+    String(encabezado || '').length + 4));
+}
+// Valor de un equipo agregado a mano en una columna de la pestaña
+// de origen, llenado lo mejor posible desde los campos de la app.
+function invReporteValorManual(inv, it, encabezado, numero) {
+  var n = invNormEncabezado(encabezado);
+  if (String(encabezado || '').trim() === '#') return numero;
+  if (n === 'departamento' || n === 'area' || n === 'ubicacion') {
+    return it.ubicacion || (inv ? inv.area || '' : '');
+  }
+  if (n === 'procedencia') return invProcedenciaEtiqueta(inv, it);
+  if (n === 'usuario' || n === 'responsable') return it.responsable || '';
+  if (n === 'tipo' || n === 'tipohardware' || n === 'categoria') {
+    return invTipoHardwareDe(it);
+  }
+  if (n === 'equipo' || n === 'adaptador' || n === 'dispositivo' ||
+      n === 'articulo' || n === 'equipomodelo') return it.equipo || '';
+  if (n === 'marca') return it.marca || '';
+  if (n === 'modelo') return it.modelo || '';
+  if (n === 'serie' || n === 'serieesperada' || n === 'seriecapturada') {
+    return it.serieCapturada || it.serieEsperada || '';
+  }
+  if (n === 'observaciones' || n === 'observacion' || n === 'notas') {
+    return it.observaciones || '';
+  }
+  if (n === 'funciona') {
+    if (it.estado === 'verificado') return 'Sí';
+    if (it.estado === 'no_encontrado') return 'No';
+    return '';
+  }
+  if (n === 'inventario' || n === 'noinventario') return it.inventario || '';
+  if (n === 'estado') return INV_ESTADO_LABEL[it.estado] || it.estado || '';
+  return '';
+}
+// Pestaña de origen que corresponde a un equipo a mano, por tipo.
+function invReporteHojaParaManual(hojas, it) {
+  var tipo = invNormalizarTipoHardware(invTipoHardwareDe(it));
+  var normTipo = invNormEncabezado(tipo);
+  var candidatos = [];
+  if (tipo === 'Computadora/Laptop') {
+    candidatos = ['equipos', 'computadoras', 'laptops', 'computadorasy laptops'];
+  } else if (tipo === 'Radio') candidatos = ['radios'];
+  else if (normTipo === 'cable') candidatos = ['cables'];
+  else if (normTipo === 'adaptador') candidatos = ['adaptadores'];
+  else if (normTipo === 'nobreak' || normTipo === 'nobreaks' ||
+      normTipo === 'ups') candidatos = ['nobreaks', 'nobreak', 'ups'];
+  else if (['Impresora', 'Mouse', 'Teclado', 'Escáner de pistola',
+      'Mochila'].indexOf(tipo) !== -1 || normTipo === 'periferico') {
+    candidatos = ['perifericos', 'periferico'];
+  }
+  candidatos = candidatos.map(invNormEncabezado);
+  var encontrada = null;
+  hojas.forEach(function (h) {
+    if (encontrada || !h.esOriginal) return;
+    var nombreNorm = invNormEncabezado(h.nombre);
+    var singularNorm = invNormEncabezado(invSingularTipoHoja(h.nombre));
+    if (candidatos.indexOf(nombreNorm) !== -1 ||
+        (normTipo && (nombreNorm === normTipo || singularNorm === normTipo))) {
+      encontrada = h;
+    }
+  });
+  return encontrada;
+}
+function invReporteHojas(inv, items) {
+  items = items || [];
+  var hojas = [], porNombre = {};
+  function agregarHoja(nombre, encabezados, esOriginal) {
+    var clave = String(nombre || '').trim().toLowerCase();
+    if (porNombre[clave]) {
+      var previa = porNombre[clave];
+      if ((encabezados || []).length > previa.encabezados.length) {
+        previa.encabezados = encabezados.slice();
+      }
+      return previa;
+    }
+    var hoja = { nombre: String(nombre || '').trim() || 'Inventario',
+      encabezados: (encabezados || []).slice(),
+      esOriginal: !!esOriginal, items: [] };
+    hojas.push(hoja);
+    porNombre[clave] = hoja;
+    return hoja;
+  }
+  // 1) Pestañas del archivo subido, en su orden y con sus columnas.
+  ((inv && inv.excelHojas) || []).forEach(function (h) {
+    if (h && h.nombre && h.encabezados && h.encabezados.length) {
+      agregarHoja(h.nombre, h.encabezados, true);
+    }
+  });
+  // Equipos con origen cuya estructura no quedó en el inventario
+  // (importados antes de guardar la estructura): su pestaña entra
+  // en el orden en que aparecen.
+  items.forEach(function (it) {
+    var o = it && it.origenExcel;
+    if (o && o.hoja && o.encabezados && o.encabezados.length) {
+      var encabezadosItem = o.encabezados.slice();
+      (o.columnas || []).forEach(function (c, i) {
+        if (i >= encabezadosItem.length) {
+          encabezadosItem.push(c.nombre || ('Columna ' + (i + 1)));
+        }
+      });
+      agregarHoja(o.hoja, encabezadosItem, true);
+    }
+  });
+  var hayOriginales = hojas.some(function (h) { return h.esOriginal; });
+  var sinAsignar = [];
+  items.forEach(function (it) {
+    var o = it && it.origenExcel;
+    var hoja = o && o.hoja ? porNombre[String(o.hoja).trim().toLowerCase()] : null;
+    if (hoja && hoja.esOriginal) hoja.items.push(it);
+    else sinAsignar.push(it);
+  });
+  // 2) A mano / sin origen: a la pestaña de su tipo o una propia.
+  sinAsignar.forEach(function (it) {
+    var hoja = hayOriginales ? invReporteHojaParaManual(hojas, it) : null;
+    if (!hoja) {
+      hoja = agregarHoja(invReporteNombrePestanaTipo(invTipoHardwareDe(it)),
+        INV_REPORTE_COLUMNAS_BASE, false);
+    }
+    hoja.items.push(it);
+  });
+  if (!hojas.length) {
+    agregarHoja('Inventario', INV_REPORTE_COLUMNAS_BASE, false);
+  }
+  // Orden dentro de cada pestaña: los del archivo en su fila
+  // original; los agregados a mano después, por fecha de alta.
+  hojas.forEach(function (hoja) {
+    hoja.items.sort(function (a, b) {
+      var fa = a.origenExcel && a.origenExcel.fila;
+      var fb = b.origenExcel && b.origenExcel.fila;
+      if (fa && fb) return fa - fb;
+      if (fa) return -1;
+      if (fb) return 1;
+      return (a.createdAt || 0) - (b.createdAt || 0);
+    });
+  });
+  // 3) Filas listas para el escritor: columnas originales + ESTADO
+  // y FOTO; la foto va incrustada en su celda, con alto de fila.
+  return hojas.map(function (hoja) {
+    var headers = hoja.encabezados.concat(['ESTADO', 'FOTO']);
+    var colFoto = headers.length - 1;
+    var rows = [], images = [], rowHeights = {};
+    var maxNumero = 0;
+    hoja.items.forEach(function (it) {
+      var o = it.origenExcel;
+      if (o && o.columnas) {
+        o.columnas.forEach(function (c) {
+          if (String(c.nombre || '').trim() === '#') {
+            var num = parseInt(c.valor, 10);
+            if (!isNaN(num) && num > maxNumero) maxNumero = num;
+          }
+        });
+      }
+    });
+    hoja.items.forEach(function (it, idx) {
+      var filaExcel = idx + 2;
+      var valores;
+      var o = it.origenExcel;
+      if (hoja.esOriginal && o && o.columnas &&
+          String(o.hoja || '').trim().toLowerCase() ===
+            hoja.nombre.trim().toLowerCase()) {
+        // Valores originales, por nombre de columna (con duplicados
+        // en orden) para que un cambio de columnas no los mueva.
+        var porColumna = {};
+        o.columnas.forEach(function (c) {
+          var clave = String(c.nombre || '');
+          if (!porColumna[clave]) porColumna[clave] = [];
+          porColumna[clave].push(c.valor == null ? '' : String(c.valor));
+        });
+        valores = hoja.encabezados.map(function (h) {
+          var lista = porColumna[String(h || '')];
+          return lista && lista.length ? lista.shift() : '';
+        });
+      } else if (hoja.esOriginal) {
+        maxNumero++;
+        valores = hoja.encabezados.map(function (h) {
+          return invReporteValorManual(inv, it, h, maxNumero);
+        });
+      } else {
+        valores = invReporteFilaGenerica(inv, it);
+      }
+      var imagen = it.foto ? xlsxImagenDesdeDataUrl(it.foto) : null;
+      valores.push(invReporteEstadoTexto(it));
+      valores.push(it.foto && !imagen ? 'Sí (no se pudo incrustar)' : '');
+      rows.push(valores);
+      if (imagen) {
+        images.push({ row: idx + 1, col: colFoto, bytes: imagen.bytes,
+          ext: imagen.ext, widthPx: imagen.widthPx,
+          heightPx: imagen.heightPx });
+        rowHeights[filaExcel] = Math.max(30,
+          Math.round(imagen.heightPx * 0.75) + 8);
+      }
+    });
+    return { nombre: hoja.nombre, headers: headers, rows: rows,
+      images: images, rowHeights: rowHeights,
+      colWidths: headers.map(invReporteAnchoColumna),
+      esOriginal: hoja.esOriginal, total: hoja.items.length };
+  });
+}
 function invReporteXlsxBlob(inv, items) {
-  var tabla = invReporteFilas(inv, items);
-  return buildXlsxFromTable(tabla.headers, tabla.rows, 'Inventario');
+  return buildXlsxWorkbook(invReporteHojas(inv, items));
 }
 function invReporteTexto(inv, items) {
   var r = invResumen(items);
@@ -7678,8 +8221,8 @@ var INV_ETIQ_ALTO_TWIPS = 1417;  // 25 mm
 // (incluida la zona tranquila de 4 módulos por lado). Para la URL
 // actual (QR versión 5, 37 módulos) son 45 × 3 = 135 puntos =
 // 16,89 mm, sin módulos partidos entre puntos de la térmica.
-var INV_ETIQ_MARGEN_TWIPS = 57; // 1,0 mm a los lados
-var INV_ETIQ_MARGEN_VERTICAL_TWIPS = 28; // 0,5 mm arriba/abajo; la tinta queda insetada
+var INV_ETIQ_MARGEN_TWIPS = 50; // lados, como el Word de Gerardo (ETIQUETAS ZEBRA56x25mm)
+var INV_ETIQ_MARGEN_VERTICAL_TWIPS = 30; // arriba/abajo, como ese Word; la tinta queda insetada
 var INV_ETIQ_QR_DPI = 203;
 var INV_ETIQ_QR_PUNTOS_POR_MODULO = 3;
 function invEtiquetaQrEmu(modulos) {
@@ -7694,6 +8237,40 @@ function invEtiquetaTitulo(item) {
   if (item.estado === 'diferencia') return 'DIFERENCIA';
   if (item.estado === 'no_encontrado') return 'NO ENCONTRADO';
   return 'POR REVISAR';
+}
+// Contenido de una etiqueta (293): lo comparten el Word y la
+// impresión directa a la Zebra desde escritorio, para que ambas
+// salgan iguales.
+function invEtiquetaContenido(inv, item) {
+  var quien = item.verificadoPor || item.creadoPorNombre || '';
+  var serie = item.serieCapturada || item.serieEsperada || '';
+  var tipoEtiqueta = invTipoHardwareDe(item);
+  var equipo = String(item.equipo || '');
+  if (tipoEtiqueta && invNormEncabezado(equipo)
+      .indexOf(invNormEncabezado(tipoEtiqueta)) === -1) {
+    equipo = equipo ? tipoEtiqueta + ' · ' + equipo : tipoEtiqueta;
+  }
+  var procedencia = invProcedenciaLineaEtiqueta(inv, item);
+  // Con la línea de procedencia, el equipo se recorta más para que
+  // la etiqueta siga cabiendo en su página de 25 mm de alto.
+  equipo = equipo.slice(0, procedencia ? 26 : 38);
+  var urlQr = invUrlPublica(item);
+  var qrModulos = qrMatriz(urlQr).size;
+  return {
+    titulo: invEtiquetaTitulo(item),
+    fechaHora: invFechaHoraEtiqueta(item.verificadoEn),
+    nombre: invNombreEtiqueta(quien),
+    nombrePt: invNombreEtiquetaPt(invNombreEtiqueta(quien)),
+    procedencia: procedencia,
+    procedenciaPt: invProcedenciaEtiquetaPt(procedencia),
+    equipo: equipo,
+    serie: serie ? 'Serie: ' + serie.slice(0, 26) : '',
+    urlQr: urlQr,
+    qrModulos: qrModulos,
+    qrEmu: invEtiquetaQrEmu(qrModulos),
+    qrMm: Math.round((qrModulos + 8) *
+      INV_ETIQ_QR_PUNTOS_POR_MODULO / INV_ETIQ_QR_DPI * 2540) / 100
+  };
 }
 function invEtiquetasDocxBlob(inv, items) {
   var enc = new TextEncoder();
@@ -7739,40 +8316,29 @@ function invEtiquetasDocxBlob(inv, items) {
     relsDoc += '<Relationship Id="' + relId + '" ' +
       'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" ' +
       'Target="media/qr' + (i + 1) + '.png"/>';
-    var urlQr = invUrlPublica(item);
-    var qrEmu = invEtiquetaQrEmu(qrMatriz(urlQr).size);
+    var contenido = invEtiquetaContenido(inv, item);
+    var urlQr = contenido.urlQr;
+    var qrEmu = contenido.qrEmu;
     archivos.push({ name: 'word/media/qr' + (i + 1) + '.png',
       data: qrPngBytes(urlQr, INV_ETIQ_QR_PUNTOS_POR_MODULO) });
-    var quien = item.verificadoPor || item.creadoPorNombre || '';
-    var serie = item.serieCapturada || item.serieEsperada || '';
-    var tipoEtiqueta = invTipoHardwareDe(item);
-    var equipo = String(item.equipo || '');
-    if (tipoEtiqueta && invNormEncabezado(equipo)
-        .indexOf(invNormEncabezado(tipoEtiqueta)) === -1) {
-      equipo = equipo ? tipoEtiqueta + ' · ' + equipo : tipoEtiqueta;
-    }
-    var procedencia = invProcedenciaLineaEtiqueta(inv, item);
-    // Con la línea de procedencia, el equipo se recorta más para que
-    // la etiqueta siga cabiendo en su página de 25 mm de alto.
-    equipo = equipo.slice(0, procedencia ? 26 : 38);
+    var equipo = contenido.equipo;
+    var procedencia = contenido.procedencia;
     filas += '<w:tr><w:trPr><w:cantSplit/>' +
       '<w:trHeight w:val="1200" w:hRule="atLeast"/></w:trPr>' +
-      '<w:tc><w:tcPr><w:tcW w:w="2061" w:type="dxa"/>' +
+      '<w:tc><w:tcPr><w:tcW w:w="2075" w:type="dxa"/>' +
       '<w:tcMar><w:left w:w="51" w:type="dxa"/><w:right w:w="40" w:type="dxa"/>' +
       '<w:top w:w="40" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/></w:tcMar>' +
       '<w:vAlign w:val="center"/></w:tcPr>' +
-      parrafo(invEtiquetaTitulo(item), 14, true,
+      parrafo(contenido.titulo, 14, true,
         { saltoPagina: i > 0, despues: 10, linea: 240 }) +
-      parrafo(invFechaHoraEtiqueta(item.verificadoEn), 9.5, true,
+      parrafo(contenido.fechaHora, 9.5, true,
         { despues: 5, linea: 210 }) +
-      parrafo(invNombreEtiqueta(quien),
-        invNombreEtiquetaPt(invNombreEtiqueta(quien)), true,
+      parrafo(contenido.nombre, contenido.nombrePt, true,
         { despues: procedencia ? 4 : 10, linea: 210 }) +
-      (procedencia ? parrafo(procedencia,
-        invProcedenciaEtiquetaPt(procedencia), true,
+      (procedencia ? parrafo(procedencia, contenido.procedenciaPt, true,
         { despues: 4, linea: 190 }) : '') +
       (equipo ? parrafo(equipo, 7, false, { despues: 0, linea: 170 }) : '') +
-      (serie ? parrafo('Serie: ' + serie.slice(0, 26), 7.5, false, { despues: 0, linea: 180 }) : '') +
+      (contenido.serie ? parrafo(contenido.serie, 7.5, false, { despues: 0, linea: 180 }) : '') +
       '</w:tc>' +
       '<w:tc><w:tcPr><w:tcW w:w="1000" w:type="dxa"/>' +
       '<w:tcMar><w:left w:w="0" w:type="dxa"/><w:right w:w="40" w:type="dxa"/>' +
@@ -7783,13 +8349,13 @@ function invEtiquetasDocxBlob(inv, items) {
   });
   var documento = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<w:document ' + NS + '><w:body>' +
-    '<w:tbl><w:tblPr><w:tblW w:w="3061" w:type="dxa"/>' +
+    '<w:tbl><w:tblPr><w:tblW w:w="3075" w:type="dxa"/>' +
     '<w:tblBorders>' +
     ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (b) {
       return '<w:' + b + ' w:val="nil" w:sz="0" w:space="0" w:color="auto"/>';
     }).join('') +
     '</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>' +
-    '<w:tblGrid><w:gridCol w:w="2061"/><w:gridCol w:w="1000"/></w:tblGrid>' +
+    '<w:tblGrid><w:gridCol w:w="2075"/><w:gridCol w:w="1000"/></w:tblGrid>' +
     filas + '</w:tbl>' +
     '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/>' +
     '<w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>' +
@@ -7901,6 +8467,83 @@ async function invGenerarEtiquetas(itemId) {
     individual: !!itemId, itemId: itemId || null,
     sincronizados: sincronizados, pendientes: items.length - sincronizados };
 }
+// Impresión directa a la Zebra GC420t (293, solo app de
+// computadora): mismo contenido que la etiqueta Word, render de
+// 56 × 25 mm e impresión por el driver del sistema buscando la
+// Zebra por nombre. Si no aparece, se avisa claro y se ofrece el
+// diálogo normal de impresión. La garantía del QR aplica igual:
+// el registro público se crea/refresca antes de imprimir.
+function invBytesBase64(bytes) {
+  var bin = '';
+  for (var i = 0; i < bytes.length; i += 8192) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  }
+  return btoa(bin);
+}
+function invDesktopZebra() {
+  return !!(window.Desktop && window.Desktop.imprimirEtiquetaZebra);
+}
+async function invImprimirEtiquetaZebra(itemId, opciones) {
+  opciones = opciones || {};
+  var inv = invFind(invSeleccionado);
+  if (!inv) { showToast('Abre un inventario para imprimir su etiqueta.'); return null; }
+  var item = invItemFind(inv.id, itemId);
+  if (!item) { showToast('Ese equipo ya no está en el inventario abierto.'); return null; }
+  if (!invDesktopZebra()) {
+    showToast('La impresión directa a la Zebra solo está en la app de computadora; aquí genera la etiqueta Word.');
+    return { ok: false, razon: 'sin-escritorio' };
+  }
+  var garantia = await invAsegurarRegistrosPublicos(inv, [item]);
+  var contenido = invEtiquetaContenido(inv, item);
+  var payload = {
+    titulo: contenido.titulo, fechaHora: contenido.fechaHora,
+    nombre: contenido.nombre, nombrePt: contenido.nombrePt,
+    procedencia: contenido.procedencia,
+    procedenciaPt: contenido.procedenciaPt,
+    equipo: contenido.equipo, serie: contenido.serie,
+    qrMm: contenido.qrMm,
+    qrPngBase64: invBytesBase64(
+      qrPngBytes(contenido.urlQr, INV_ETIQ_QR_PUNTOS_POR_MODULO)),
+    usarDialogo: !!opciones.usarDialogo
+  };
+  var resultado;
+  try {
+    resultado = await window.Desktop.imprimirEtiquetaZebra(payload);
+  } catch (e) {
+    resultado = { ok: false, razon: 'error',
+      error: e && e.message ? e.message : 'error al imprimir' };
+  }
+  resultado = resultado || { ok: false, razon: 'error', error: 'sin respuesta' };
+  resultado.sincronizados = garantia.sincronizados;
+  resultado.pendientes = garantia.pendientes;
+  if (resultado.ok) {
+    showToast('Etiqueta enviada a ' +
+      (resultado.impresora || 'la impresora') + ' ✓');
+  } else if (resultado.razon === 'zebra-no-encontrada' &&
+      !opciones.usarDialogo) {
+    var abrirDialogo = opciones.confirmarDialogo
+      ? await opciones.confirmarDialogo(resultado)
+      : await showConfirm('No encontré una impresora Zebra GC420t en esta ' +
+          'computadora. Revisa que esté conectada, encendida e instalada.' +
+          '\n\n¿Quieres abrir el diálogo normal de impresión para elegir otra impresora?');
+    if (abrirDialogo) {
+      return invImprimirEtiquetaZebra(itemId,
+        Object.assign({}, opciones, { usarDialogo: true }));
+    }
+    showToast('No se imprimió: no se encontró la Zebra GC420t.');
+  } else if (resultado.razon === 'cancelado') {
+    showToast('Impresión cancelada.');
+  } else {
+    showToast('No se pudo imprimir la etiqueta: ' +
+      (resultado.error || 'error de la impresora'));
+  }
+  if (garantia.pendientes > 0) {
+    showToast('⚠️ El QR se activará cuando el equipo sincronice con la nube ' +
+      '(abre Inventarios con conexión).');
+  }
+  invRenderDetalle();
+  return resultado;
+}
 // ---- Render.
 function invEstadoBadge(it) {
   var cls = it.estado === 'verificado' ? 'b-listo' : (it.estado === 'pendiente' ? 'b-prep' : 'b-entr');
@@ -8010,6 +8653,9 @@ function invRenderDetalle() {
       '<button class="btn-ghost" data-inv-obs="' + esc(it.id) + '">💾 Guardar observaciones</button>' +
        '<button class="btn-ghost" data-inv-editar="' + esc(it.id) + '">✏️ Editar equipo</button>' +
       '<button class="btn-ghost" data-inv-etiqueta="' + esc(it.id) + '">🏷️ Etiqueta</button>' +
+      (invDesktopZebra()
+        ? '<button class="btn-ghost" data-inv-etiqueta-zebra="' + esc(it.id) + '">🖨️ Imprimir en Zebra</button>'
+        : '') +
       '<button class="btn-ghost" data-inv-foto="' + esc(it.id) + '">📷 Tomar foto</button>' +
       (it.foto ? '<button class="btn-ghost" data-inv-ocr="' + esc(it.id) + '">🔍 Leer serie de la foto</button>' : '') +
       '<button class="btn-ghost" data-inv-noencontrado="' + esc(it.id) + '">🚫 No encontrado</button>' +
@@ -8122,6 +8768,7 @@ document.getElementById('invItems').addEventListener('click', function (e) {
     return el ? el.getAttribute(attr) : null;
   }
   var id;
+  if ((id = idDe('data-inv-etiqueta-zebra'))) { invImprimirEtiquetaZebra(id); return; }
   if ((id = idDe('data-inv-etiqueta'))) { invGenerarEtiquetas(id); return; }
   if ((id = idDe('data-inv-verificar'))) { invVerificarConSerie(id); return; }
   if ((id = idDe('data-inv-obs'))) {
