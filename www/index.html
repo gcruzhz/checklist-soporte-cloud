@@ -192,7 +192,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.44</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.45</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -441,7 +441,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.44</div>
+    <div class="line">Versión: 2.5.45</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -775,6 +775,10 @@
       <div class="share-note" id="invAvance"></div>
       <div class="actions"><button class="btn-green" id="btnInvSincronizar">🔄 Sincronizar</button></div>
       <div class="share-note" id="invSyncStatus"></div>
+      <div class="panel" id="invCompartirPanel" style="margin-top:8px">
+        <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="invCompartirToggle"> <b>👥 Compartir con otros usuarios</b></label>
+        <div class="share-note" id="invCompartirNota"></div>
+      </div>
       <div class="grid2">
         <div class="field"><label>Área o sucursal (procedencia en las etiquetas)</label><input id="invDetalleArea" placeholder="Dr. Vagón / Sistemas…"></div>
       </div>
@@ -5535,7 +5539,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.44';
+  txt += 'Versión 2.5.45';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
@@ -6219,7 +6223,10 @@ document.getElementById('dmChatBox').addEventListener('click', function (e) {
 // JPEG vive en el documento del equipo, lejos del límite de 1 MiB
 // por documento; el inventario guarda un resumen denormalizado para
 // mostrar el avance sin cargar los equipos). Cada analista ve sus
-// inventarios (creadoPor propio, patrón de detectados); el admin ve
+// inventarios (creadoPor propio, patrón de detectados) y los que otro
+// usuario compartió con el interruptor «👥 Compartir con otros
+// usuarios» (295: pueden marcar equipos en vivo; solo el dueño o el
+// admin cambia el interruptor o borra el inventario); el admin ve
 // todos. Offline: caché local en localStorage + pendienteSync que se
 // reintenta al abrir el módulo, igual que Acuses/Cartas, además de la
 // caché persistente de Firestore.
@@ -6500,6 +6507,40 @@ function invFind(id) {
   var f = null;
   inventarios.forEach(function (x) { if (x.id === id) f = x; });
   return f;
+}
+// Compartir inventario (295): el dueño (creadoPor propio) o el admin
+// administra (interruptor, área, borrar); un usuario compartido solo
+// marca/agrega equipos. Sin campo `compartido` (inventarios viejos)
+// se entiende apagado.
+function invEsDueno(inv) {
+  return !!(inv && cloudUser && inv.creadoPor === cloudUser.uid);
+}
+function invPuedeAdministrar(inv) {
+  return !!(inv && (cloudRole === 'admin' || invEsDueno(inv)));
+}
+function invCompartidoConmigo(inv) {
+  return !!(inv && inv.compartido === true && !invPuedeAdministrar(inv));
+}
+function invCambiarCompartido(valor, invId) {
+  var inv = invFind(invId || invSeleccionado);
+  if (!inv) { showToast('Abre un inventario para compartirlo.'); return null; }
+  if (!invPuedeAdministrar(inv)) {
+    showToast('Solo el dueño del inventario o el administrador puede cambiar quién lo ve.');
+    invRenderDetalleMeta();
+    return null;
+  }
+  inv.compartido = !!valor;
+  inv.updatedAt = Date.now();
+  if (CLOUD_ENABLED) inv.pendienteSync = true;
+  invGuardarLocal();
+  invSubirInventario(inv);
+  invRenderLista();
+  invRenderDetalleMeta();
+  showToast(inv.compartido
+    ? '👥 Inventario compartido: los demás usuarios ya lo ven y pueden marcar equipos.'
+    : '🔒 Inventario privado: ya solo lo ves tú' +
+      (cloudRole === 'admin' ? ' y el administrador.' : '.'));
+  return inv;
 }
 function invItemsDe(invId) { return invItemsPorInv[invId] || []; }
 function invItemFind(invId, itemId) {
@@ -6787,7 +6828,15 @@ function invMergeInventarios(docs) {
     var local = locales[d.id];
     return (local && local.pendienteSync) ? local : d;
   });
-  inventarios.forEach(function (inv) { if (!ids[inv.id]) out.push(inv); });
+  inventarios.forEach(function (inv) {
+    if (ids[inv.id]) return;
+    // Solo se conserva un inventario ausente de la nube si aún no
+    // sube (creado sin conexión). Si ya estaba sincronizado y dejó
+    // de venir, fue borrado o le apagaron el compartir (295): sale
+    // de la lista y de la caché, no se queda visible por local.
+    if (inv.pendienteSync) out.push(inv);
+    else delete invItemsPorInv[inv.id];
+  });
   out.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
   return out;
 }
@@ -6824,6 +6873,16 @@ function invSuscribir() {
   if (cloudInvUnsub) return;
   cloudInvUnsub = window.Cloud.subscribeInventarios(function (docs) {
     inventarios = invMergeInventarios(docs);
+    if (invSeleccionado && !invFind(invSeleccionado)) {
+      // El inventario abierto ya no es visible (le apagaron el
+      // compartir o fue borrado): se cierra el detalle.
+      invSeleccionado = null;
+      invSuscribirItems(null);
+      invGuardarLocal();
+      invRenderLista();
+      invRenderDetalle();
+      return;
+    }
     invGuardarLocal();
     invRenderLista();
     invRenderDetalleMeta();
@@ -6861,7 +6920,7 @@ function invCrear(nombre, fecha, area) {
   var inv = {
     id: uid(), nombre: nombre, fecha: fecha, area: area,
     creadoPor: cloudUser ? cloudUser.uid : '',
-    creadoPorNombre: technicianName(),
+    creadoPorNombre: technicianName(), compartido: false,
     createdAt: Date.now(), updatedAt: Date.now(),
     resumen: invResumen([]), pendienteSync: true, excelHojas: []
   };
@@ -6881,6 +6940,10 @@ function invCrear(nombre, fecha, area) {
 function invEditarArea(area, invId) {
   var inv = invFind(invId || invSeleccionado);
   if (!inv) { showToast('Abre un inventario para anotar su área/sucursal.'); return null; }
+  if (!invPuedeAdministrar(inv)) {
+    showToast('Solo el dueño del inventario o el administrador puede cambiar el área/sucursal.');
+    return null;
+  }
   area = String(area == null
     ? (document.getElementById('invDetalleArea') || {}).value || ''
     : area).trim();
@@ -6914,6 +6977,10 @@ function invSeleccionar(id) {
 async function invEliminarInventario(id) {
   var inv = invFind(id);
   if (!inv) return false;
+  if (!invPuedeAdministrar(inv)) {
+    showToast('Solo el dueño del inventario o el administrador puede eliminarlo.');
+    return false;
+  }
   var itemsBorrar = invItemsDe(id).slice();
   inventarios = inventarios.filter(function (x) { return x.id !== id; });
   delete invItemsPorInv[id];
@@ -7194,6 +7261,10 @@ function invDesmarcar(itemId, invId) {
 async function invEliminarEquipo(itemId, invId) {
   var inv = invFind(invId || invSeleccionado);
   if (!inv) return false;
+  if (!invPuedeAdministrar(inv)) {
+    showToast('En un inventario compartido puedes marcar y agregar equipos, pero no eliminarlos.');
+    return false;
+  }
   var itemBorrar = invItemFind(inv.id, itemId);
   invItemsPorInv[inv.id] = invItemsDe(inv.id).filter(function (x) { return x.id !== itemId; });
   invTocar(inv, null);
@@ -8724,13 +8795,17 @@ function invRenderLista() {
     return '<div class="card"><b>' + esc(inv.nombre || 'Inventario') + '</b> ' +
       '<span class="badge ' + (r.total && !r.pendientes ? 'b-listo' : 'b-prep') + '">' +
       r.verificados + '/' + r.total + ' verificados</span>' +
+      (inv.compartido === true ? ' <span class="badge b-prep">👥 Compartido</span>' : '') +
       '<div class="sub">' + esc(inv.fecha || '') + (inv.area ? ' · ' + esc(inv.area) : '') +
-      (cloudRole === 'admin' && inv.creadoPorNombre ? ' · ' + esc(inv.creadoPorNombre) : '') + '</div>' +
+      (inv.creadoPorNombre && (cloudRole === 'admin' || !invEsDueno(inv))
+        ? ' · de ' + esc(inv.creadoPorNombre) : '') + '</div>' +
       '<div class="sub">' + esc(invAvanceTexto(r)) + '</div>' +
       (inv.pendienteSync ? '<div class="sub">⏳ Pendiente de sincronizar</div>' : '') +
       '<div class="actions"><button class="btn-dark" data-inv-abrir="' + esc(inv.id) + '">' +
       (invSeleccionado === inv.id ? 'Abierto ✓' : 'Abrir') + '</button>' +
-      '<button class="btn-danger" data-inv-eliminar="' + esc(inv.id) + '">Eliminar</button></div></div>';
+      (invPuedeAdministrar(inv)
+        ? '<button class="btn-danger" data-inv-eliminar="' + esc(inv.id) + '">Eliminar</button>'
+        : '') + '</div></div>';
   }).join('');
 }
 function invRenderDetalleMeta() {
@@ -8745,6 +8820,25 @@ function invRenderDetalleMeta() {
     (inv.creadoPorNombre ? ' · creado por ' + inv.creadoPorNombre : '');
   var areaEl = document.getElementById('invDetalleArea');
   if (areaEl && document.activeElement !== areaEl) areaEl.value = inv.area || '';
+  var puedeAdmin = invPuedeAdministrar(inv);
+  if (areaEl) areaEl.disabled = !puedeAdmin;
+  var areaBtn = document.getElementById('btnInvAreaGuardar');
+  if (areaBtn) areaBtn.hidden = !puedeAdmin;
+  var toggle = document.getElementById('invCompartirToggle');
+  if (toggle) {
+    toggle.checked = inv.compartido === true;
+    toggle.disabled = !puedeAdmin;
+  }
+  var nota = document.getElementById('invCompartirNota');
+  if (nota) {
+    nota.textContent = puedeAdmin
+      ? (inv.compartido === true
+        ? 'Encendido: los demás usuarios ven este inventario en su lista y pueden marcar equipos en vivo. Apágalo y deja de aparecerles.'
+        : 'Apagado: solo lo ves tú' + (cloudRole === 'admin' ? ' y el administrador.' : '.') +
+          ' Enciéndelo para hacer el inventario entre varias personas.')
+      : 'Compartido por ' + (inv.creadoPorNombre || 'otro usuario') +
+        ': puedes marcar y agregar equipos; el interruptor y el borrado son del dueño.';
+  }
   if (avance) avance.textContent = invAvanceTexto(invResumen(invItemsDe(inv.id)));
 }
 function invRenderDetalle() {
@@ -8822,7 +8916,9 @@ function invRenderDetalle() {
       (it.foto ? '<button class="btn-ghost" data-inv-ocr="' + esc(it.id) + '">🔍 Leer serie de la foto</button>' : '') +
       '<button class="btn-ghost" data-inv-noencontrado="' + esc(it.id) + '">🚫 No encontrado</button>' +
       (it.estado !== 'pendiente' ? '<button class="btn-ghost" data-inv-desmarcar="' + esc(it.id) + '">↩️ Desmarcar</button>' : '') +
-      '<button class="btn-danger" data-inv-eliminar-equipo="' + esc(it.id) + '">Eliminar</button>' +
+      (invPuedeAdministrar(inv)
+        ? '<button class="btn-danger" data-inv-eliminar-equipo="' + esc(it.id) + '">Eliminar</button>'
+        : '') +
       '</div>';
     if (invEditandoId === it.id) {
       var tipoActual = invTipoHardwareDe(it);
@@ -9008,6 +9104,9 @@ document.getElementById('btnInvAreaGuardar').addEventListener('click', function 
       ? 'Área/sucursal guardada ✓ Saldrá como procedencia en las etiquetas.'
       : 'Área/sucursal borrada ✓ Las etiquetas usarán la ubicación de cada equipo.');
   }
+});
+document.getElementById('invCompartirToggle').addEventListener('change', function (e) {
+  invCambiarCompartido(!!e.target.checked);
 });
 document.getElementById('btnInvVolver').addEventListener('click', function () { showVista('inicio'); });
 invCargarLocal();

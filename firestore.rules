@@ -22,6 +22,18 @@ service cloud.firestore {
       return isActive() && userDoc().data.rol == 'admin';
     }
 
+    // Inventarios compartidos (295): el interruptor `compartido` del
+    // inventario padre abre lectura/marcado a cualquier usuario
+    // activo; apagarlo lo vuelve privado del dueño/admin.
+    function inventarioPadre(id) {
+      return get(/databases/$(database)/documents/inventarios/$(id));
+    }
+
+    function inventarioCompartido(id) {
+      return exists(/databases/$(database)/documents/inventarios/$(id))
+        && inventarioPadre(id).data.get('compartido', false) == true;
+    }
+
     function isInitialized() {
       return exists(/databases/$(database)/documents/config/admin)
         && get(/databases/$(database)/documents/config/admin).data.initialized == true;
@@ -60,27 +72,43 @@ service cloud.firestore {
       allow delete: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
     }
 
-    // Inventarios (2.5.37): cada analista solo ve sus inventarios
-    // (creadoPor propio, mismo patrón que /detectados/{id}); el admin
+    // Inventarios (2.5.37): cada analista ve sus inventarios
+    // (creadoPor propio, mismo patrón que /detectados/{id}) y los que
+    // otro usuario compartió encendiendo `compartido` (295); el admin
     // ve todos. Los equipos viven en la subcolección items (un
     // documento por equipo, con su foto comprimida) y llevan el
-    // creadoPor del dueño del inventario denormalizado, así las
-    // reglas de items no necesitan leer el documento padre. El admin
-    // puede crear/editar equipos en el inventario de un analista
-    // (el creadoPor del equipo sigue siendo el del dueño). El dueño
-    // de un inventario no cambia al actualizar.
+    // creadoPor del dueño del inventario denormalizado. Un usuario
+    // compartido puede leer/marcar/agregar equipos y actualizar el
+    // resumen del inventario, pero NO cambiar el interruptor, el
+    // dueño, el nombre/área ni borrar el inventario o sus equipos:
+    // eso queda para el dueño o el admin. El dueño de un inventario
+    // no cambia al actualizar.
     match /inventarios/{id} {
-      allow list, get: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
+      allow list, get: if isActive() && (isAdmin()
+        || resource.data.creadoPor == request.auth.uid
+        || resource.data.get('compartido', false) == true);
       allow create: if isActive() && request.resource.data.creadoPor == request.auth.uid;
-      allow update: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid)
-        && request.resource.data.creadoPor == resource.data.creadoPor;
+      allow update: if isActive()
+        && request.resource.data.creadoPor == resource.data.creadoPor
+        && (isAdmin() || resource.data.creadoPor == request.auth.uid
+          || (resource.data.get('compartido', false) == true
+            && request.resource.data.get('compartido', false) == true
+            && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['resumen', 'updatedAt', 'excelHojas'])));
       allow delete: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
 
       match /items/{itemId} {
-        allow list, get: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
-        allow create: if isActive() && (isAdmin() || request.resource.data.creadoPor == request.auth.uid);
-        allow update: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid)
-          && request.resource.data.creadoPor == resource.data.creadoPor;
+        allow list, get: if isActive() && (isAdmin()
+          || resource.data.creadoPor == request.auth.uid
+          || inventarioCompartido(id));
+        allow create: if isActive() && (isAdmin()
+          || request.resource.data.creadoPor == request.auth.uid
+          || (inventarioCompartido(id)
+            && request.resource.data.creadoPor == inventarioPadre(id).data.creadoPor));
+        allow update: if isActive()
+          && request.resource.data.creadoPor == resource.data.creadoPor
+          && (isAdmin() || resource.data.creadoPor == request.auth.uid
+            || inventarioCompartido(id));
         allow delete: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
       }
     }
@@ -90,15 +118,23 @@ service cloud.firestore {
     // bits que solo conoce quien tiene la etiqueta o el enlace.
     // Cualquiera con el token puede LEER ese único registro (get);
     // listar la colección está prohibido, así no se pueden enumerar
-    // equipos. Solo el dueño (creadoPor) o el admin escriben/borran,
-    // y el dueño no cambia al actualizar.
+    // equipos. Escriben el dueño (creadoPor), el admin o un usuario
+    // con el inventario compartido (295: al marcar un equipo con QR
+    // se refresca su registro); el dueño no cambia al actualizar y
+    // borrar queda para dueño/admin.
     match /inventarioPublico/{token} {
       allow get: if true;
       allow list: if false;
       allow create: if isActive() && (isAdmin()
-        || request.resource.data.creadoPor == request.auth.uid);
+        || request.resource.data.creadoPor == request.auth.uid
+        || (request.resource.data.get('inventarioId', '') != ''
+          && inventarioCompartido(request.resource.data.inventarioId)
+          && request.resource.data.creadoPor
+            == inventarioPadre(request.resource.data.inventarioId).data.creadoPor));
       allow update: if isActive() && (isAdmin()
-        || resource.data.creadoPor == request.auth.uid)
+        || resource.data.creadoPor == request.auth.uid
+        || (resource.data.get('inventarioId', '') != ''
+          && inventarioCompartido(resource.data.inventarioId)))
         && request.resource.data.creadoPor == resource.data.creadoPor;
       allow delete: if isActive() && (isAdmin()
         || resource.data.creadoPor == request.auth.uid);

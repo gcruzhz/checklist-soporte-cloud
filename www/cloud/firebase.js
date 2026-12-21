@@ -881,18 +881,42 @@ async function registrarConexionAnydesk(d) {
 // Inventarios (287): colección 'inventarios' con subcolección
 // 'items' (un documento por equipo; la foto comprimida vive en el
 // documento del equipo, lejos del límite de 1 MiB). Cada analista ve
-// los suyos (creadoPor propio, patrón de detectados); el admin ve
-// todos. El inventario lleva un resumen denormalizado (total y
+// los suyos (creadoPor propio, patrón de detectados) y los que otro
+// usuario compartió con el interruptor `compartido` (295); el admin
+// ve todos. El inventario lleva un resumen denormalizado (total y
 // conteos por estado) para mostrar el avance sin cargar los equipos.
 function subscribeInventarios(cb, uidOpcional) {
-  const q = uidOpcional
-    ? query(collection(db, 'inventarios'), where('creadoPor', '==', uidOpcional))
-    : collection(db, 'inventarios');
-  return onSnapshot(
-    q,
-    (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))),
+  if (!uidOpcional) {
+    return onSnapshot(
+      collection(db, 'inventarios'),
+      (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))),
+      (err) => console.warn('[Cloud] Error en snapshot de inventarios:', err)
+    );
+  }
+  // Dos consultas fusionadas sin duplicados: los propios y los
+  // compartidos. No se emite hasta tener el primer snapshot de
+  // ambas, para que un inventario compartido no parpadee ni se
+  // borre de la caché local por llegar una consulta antes que otra.
+  let propios = null;
+  let compartidos = null;
+  const emitir = () => {
+    if (propios === null || compartidos === null) return;
+    const porId = {};
+    propios.concat(compartidos).forEach((d) => { porId[d.id] = d; });
+    cb(Object.values(porId));
+  };
+  const docsDe = (snap) => snap.docs.map((d) => Object.assign({ id: d.id }, d.data()));
+  const unsubPropios = onSnapshot(
+    query(collection(db, 'inventarios'), where('creadoPor', '==', uidOpcional)),
+    (snap) => { propios = docsDe(snap); emitir(); },
     (err) => console.warn('[Cloud] Error en snapshot de inventarios:', err)
   );
+  const unsubCompartidos = onSnapshot(
+    query(collection(db, 'inventarios'), where('compartido', '==', true)),
+    (snap) => { compartidos = docsDe(snap); emitir(); },
+    (err) => console.warn('[Cloud] Error en snapshot de inventarios compartidos:', err)
+  );
+  return () => { unsubPropios(); unsubCompartidos(); };
 }
 
 async function upsertInventario(inv) {
