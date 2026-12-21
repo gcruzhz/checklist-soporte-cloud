@@ -192,7 +192,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.43</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.44</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -441,7 +441,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.43</div>
+    <div class="line">Versión: 2.5.44</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -765,12 +765,16 @@
     </div>
     <div class="panel">
       <b>Mis inventarios</b>
+      <div class="actions"><button class="btn-ghost" id="btnInvSincronizarLista">🔄 Sincronizar</button></div>
+      <div class="share-note" id="invSyncStatusLista"></div>
       <div id="invLista"><div class="empty">Todavía no hay inventarios. Crea el primero arriba.</div></div>
     </div>
     <div class="panel" id="invDetallePanel" hidden>
       <b id="invDetalleTitulo">Inventario</b>
       <div class="share-note" id="invDetalleMeta"></div>
       <div class="share-note" id="invAvance"></div>
+      <div class="actions"><button class="btn-green" id="btnInvSincronizar">🔄 Sincronizar</button></div>
+      <div class="share-note" id="invSyncStatus"></div>
       <div class="grid2">
         <div class="field"><label>Área o sucursal (procedencia en las etiquetas)</label><input id="invDetalleArea" placeholder="Dr. Vagón / Sistemas…"></div>
       </div>
@@ -5531,7 +5535,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.43';
+  txt += 'Versión 2.5.44';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
@@ -6233,6 +6237,7 @@ var invObsEnPantalla = {};
 var cloudInvUnsub = null;
 var cloudInvItemsUnsub = null;
 var invFotoItemId = null;
+var invSincronizandoManual = false;
 var INV_ESTADO_LABEL = { pendiente: 'Falta verificar', verificado: 'Verificado', diferencia: 'Diferencia de serie', no_encontrado: 'No encontrado' };
 
 var INV_ETIQUETA_URL_BASE = 'https://checklist-soporte.web.app/inventario.html';
@@ -6480,9 +6485,7 @@ function invCargarLocal() {
 function invGuardarLocal() {
   try {
     localStorage.setItem(INV_LS_KEY, JSON.stringify({ inventarios: inventarios, items: invItemsPorInv }));
-    return;
-  } catch (e) { /* puede ser cuota llena por las fotos: reintentar sin fotos */ }
-  try {
+  } catch (e) { /* puede ser cuota llena por las fotos: reintentar sin fotos */ try {
     var sinFotos = {};
     Object.keys(invItemsPorInv).forEach(function (k) {
       sinFotos[k] = (invItemsPorInv[k] || []).map(function (it) {
@@ -6490,7 +6493,8 @@ function invGuardarLocal() {
       });
     });
     localStorage.setItem(INV_LS_KEY, JSON.stringify({ inventarios: inventarios, items: sinFotos }));
-  } catch (e2) { /* sin almacenamiento: queda en memoria */ }
+  } catch (e2) { /* sin almacenamiento: queda en memoria */ } }
+  invActualizarBotonesSincronizar();
 }
 function invFind(id) {
   var f = null;
@@ -6605,15 +6609,171 @@ function invTocar(inv, item) {
   if (item) invSubirItem(inv, item);
   if (inv) invSubirInventario(inv);
 }
+// Botón manual «🔄 Sincronizar» (294, pedido de Gerardo): la
+// sincronización automática sigue igual (cada cambio sube al momento
+// si hay conexión); el botón solo da control visible para reintentar
+// todos los pendientes cuando él quiera, p. ej. justo después de
+// agregar un equipo, y avisa con conteos si algo no subió.
+function invPendientesSync() {
+  var r = { equipos: 0, inventarios: 0, total: 0 };
+  inventarios.forEach(function (inv) {
+    if (inv.pendienteSync) r.inventarios++;
+    invItemsDe(inv.id).forEach(function (item) {
+      if (item.pendienteSync) r.equipos++;
+    });
+  });
+  r.total = r.equipos + r.inventarios;
+  return r;
+}
+function invTextoBotonSincronizar() {
+  if (invSincronizandoManual) return '🔄 Sincronizando…';
+  var pendientes = invPendientesSync().total;
+  if (!pendientes) return '🔄 Sincronizar';
+  return '🔄 Sincronizar (' + pendientes +
+    (pendientes === 1 ? ' pendiente)' : ' pendientes)');
+}
+function invActualizarBotonesSincronizar() {
+  var texto = invTextoBotonSincronizar();
+  ['btnInvSincronizar', 'btnInvSincronizarLista'].forEach(function (id) {
+    var btn = document.getElementById(id);
+    if (!btn) return;
+    btn.textContent = texto;
+    btn.disabled = !!invSincronizandoManual;
+  });
+}
+function invMotivoNoSincroniza() {
+  if (!CLOUD_ENABLED) return 'la nube no está configurada en esta app';
+  if (!cloudUser) return 'no hay sesión iniciada';
+  if (!window.Cloud || !window.Cloud.upsertInventario ||
+      !window.Cloud.upsertInventarioItem) {
+    return 'la conexión con la nube no está disponible';
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return 'no hay conexión a internet';
+  }
+  return '';
+}
 async function invReintentarPendientes() {
-  if (!invCloudOk()) return;
+  var antes = invPendientesSync();
+  var r = {
+    pendientesAntes: antes.total,
+    equiposAntes: antes.equipos,
+    inventariosAntes: antes.inventarios,
+    sincronizadosEquipos: 0,
+    sincronizadosInventarios: 0,
+    pendientesEquipos: antes.equipos,
+    pendientesInventarios: antes.inventarios,
+    pendientesTotal: antes.total,
+    motivo: invMotivoNoSincroniza()
+  };
+  if (r.motivo) return r;
   for (var i = 0; i < inventarios.length; i++) {
     var inv = inventarios[i];
-    var items = invItemsDe(inv.id);
+    var items = invItemsDe(inv.id).filter(function (item) {
+      return !!item.pendienteSync;
+    });
     for (var j = 0; j < items.length; j++) {
-      if (items[j].pendienteSync) await invSubirItem(inv, items[j]);
+      if (await invSubirItem(inv, items[j]) && !items[j].pendienteSync) {
+        r.sincronizadosEquipos++;
+      }
     }
-    if (inv.pendienteSync) await invSubirInventario(inv);
+    if (inv.pendienteSync && await invSubirInventario(inv) &&
+        !inv.pendienteSync) {
+      r.sincronizadosInventarios++;
+    }
+  }
+  var despues = invPendientesSync();
+  r.pendientesEquipos = despues.equipos;
+  r.pendientesInventarios = despues.inventarios;
+  r.pendientesTotal = despues.total;
+  if (r.pendientesTotal && !r.motivo) {
+    r.motivo = 'la nube no aceptó todos los cambios; ' +
+      'revisa la conexión y la sesión';
+  }
+  return r;
+}
+function invRefrescarSuscripciones() {
+  if (!invCloudOk() || !window.Cloud.subscribeInventarios) return false;
+  if (cloudInvUnsub) {
+    try { cloudInvUnsub(); } catch (e) { /* suscripción ya cerrada */ }
+    cloudInvUnsub = null;
+  }
+  invSuscribir();
+  if (invSeleccionado) invSuscribirItems(invSeleccionado);
+  return true;
+}
+function invCantidadSync(n, singular, plural) {
+  return n + ' ' + (n === 1 ? singular : plural);
+}
+function invMensajeSincronizacion(r) {
+  var sincronizados = [];
+  if (r.sincronizadosEquipos) {
+    sincronizados.push(invCantidadSync(r.sincronizadosEquipos,
+      'equipo sincronizado', 'equipos sincronizados'));
+  }
+  if (r.sincronizadosInventarios) {
+    sincronizados.push(invCantidadSync(r.sincronizadosInventarios,
+      'inventario sincronizado', 'inventarios sincronizados'));
+  }
+  if (!r.pendientesAntes && !r.pendientesTotal) {
+    if (r.motivo) {
+      return 'No hay equipos pendientes por subir. ' +
+        'No se pudo refrescar desde la nube: ' + r.motivo + '.';
+    }
+    return '✅ Todo al día: no había equipos pendientes por sincronizar.';
+  }
+  if (!r.pendientesTotal) {
+    return '✅ Sincronización completa: ' +
+      (sincronizados.length ? sincronizados.join(' y ') + '. ' : '') +
+      'Todo quedó al día.';
+  }
+  var pendientes = [];
+  if (r.pendientesEquipos) {
+    pendientes.push(invCantidadSync(r.pendientesEquipos,
+      'equipo pendiente', 'equipos pendientes'));
+  }
+  if (r.pendientesInventarios) {
+    pendientes.push(invCantidadSync(r.pendientesInventarios,
+      'inventario pendiente', 'inventarios pendientes'));
+  }
+  return '⚠️ ' + (sincronizados.length
+    ? 'Se sincronizaron ' + sincronizados.join(' y ') + '; quedan '
+    : 'No se sincronizó ningún equipo; quedan ') +
+    pendientes.join(' y ') + ' por subir: ' + r.motivo + '.';
+}
+function invPonerEstadoSync(mensaje) {
+  ['invSyncStatus', 'invSyncStatusLista'].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.textContent = mensaje || '';
+  });
+}
+async function invSincronizarManual() {
+  if (invSincronizandoManual) {
+    var pendientes = invPendientesSync();
+    return { ok: false, razon: 'en-curso',
+      pendientesTotal: pendientes.total,
+      mensaje: 'La sincronización ya está en curso.' };
+  }
+  invSincronizandoManual = true;
+  invActualizarBotonesSincronizar();
+  invPonerEstadoSync('Sincronizando…');
+  try {
+    invSuscribir();
+    if (invSeleccionado && !cloudInvItemsUnsub) {
+      invSuscribirItems(invSeleccionado);
+    }
+    var r = await invReintentarPendientes();
+    if (!r.motivo) invRefrescarSuscripciones();
+    invRenderLista();
+    invRenderDetalle();
+    r.mensaje = invMensajeSincronizacion(r);
+    r.ok = !r.motivo && !r.pendientesTotal;
+    invPonerEstadoSync(r.mensaje);
+    showToast(r.mensaje);
+    return r;
+  } finally {
+    invSincronizandoManual = false;
+    invActualizarBotonesSincronizar();
   }
 }
 function invMergeInventarios(docs) {
@@ -8552,6 +8712,7 @@ function invEstadoBadge(it) {
   return '<span class="badge ' + cls + '">' + icono + esc(INV_ESTADO_LABEL[it.estado] || it.estado) + '</span>';
 }
 function invRenderLista() {
+  invActualizarBotonesSincronizar();
   var box = document.getElementById('invLista');
   if (!box) return;
   if (!inventarios.length) {
@@ -8573,6 +8734,7 @@ function invRenderLista() {
   }).join('');
 }
 function invRenderDetalleMeta() {
+  invActualizarBotonesSincronizar();
   var inv = invFind(invSeleccionado);
   var titulo = document.getElementById('invDetalleTitulo');
   var meta = document.getElementById('invDetalleMeta');
@@ -8837,6 +8999,8 @@ document.getElementById('btnInvReportePdf').addEventListener('click', function (
 document.getElementById('btnInvReporteWa').addEventListener('click', function () { invCompartirReporte('wa'); });
 document.getElementById('btnInvReporteMail').addEventListener('click', function () { invCompartirReporte('mail'); });
 document.getElementById('btnInvEtiquetas').addEventListener('click', function () { invGenerarEtiquetas(); });
+document.getElementById('btnInvSincronizar').addEventListener('click', function () { invSincronizarManual(); });
+document.getElementById('btnInvSincronizarLista').addEventListener('click', function () { invSincronizarManual(); });
 document.getElementById('btnInvAreaGuardar').addEventListener('click', function () {
   var inv = invEditarArea();
   if (inv) {
