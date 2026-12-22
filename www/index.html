@@ -192,7 +192,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.45</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.47</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -441,7 +441,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.45</div>
+    <div class="line">Versión: 2.5.47</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -752,7 +752,7 @@
   <div id="viewInventarios" hidden>
     <div class="card">
       <b>📦 Inventarios</b>
-      <div class="share-note">Crea un inventario, agrega los equipos a mano o sube un Excel con la lista, y ve verificando cada equipo con su serie (escrita o leída de una foto) o con foto del equipo. Al final genera el reporte de lo verificado y lo que falta.</div>
+      <div class="share-note">Crea un inventario a mano o directo desde un Excel (botón «📥 Crear inventario desde Excel» en «Mis inventarios»), agrega los equipos a mano o sube un Excel con la lista, y ve verificando cada equipo con su serie (escrita o leída de una foto) o con foto del equipo. Al final genera el reporte de lo verificado y lo que falta.</div>
     </div>
     <div class="panel">
       <b>Nuevo inventario</b>
@@ -765,7 +765,9 @@
     </div>
     <div class="panel">
       <b>Mis inventarios</b>
-      <div class="actions"><button class="btn-ghost" id="btnInvSincronizarLista">🔄 Sincronizar</button></div>
+      <div class="actions"><button class="btn-green" id="btnInvCrearExcel">📥 Crear inventario desde Excel</button><input type="file" id="fInvCrearExcel" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden><button class="btn-ghost" id="btnInvSincronizarLista">🔄 Sincronizar</button></div>
+      <div class="share-note">Sin crear uno vacío primero: eliges el archivo .xlsx (o .csv), se leen todas sus pestañas y el inventario nace ya con sus equipos, listo para verificar o compartir. El nombre sale del nombre del archivo y puedes editarlo antes de crearlo; la fecha es la de hoy y, si escribiste área/sucursal arriba, se usa esa. Si cancelas o el archivo no trae equipos, no se crea ningún inventario.</div>
+      <div class="share-note" id="invCrearExcelStatus"></div>
       <div class="share-note" id="invSyncStatusLista"></div>
       <div id="invLista"><div class="empty">Todavía no hay inventarios. Crea el primero arriba.</div></div>
     </div>
@@ -992,7 +994,7 @@ function showConfirm(msg) {
     no.onclick = function () { done(false); };
   });
 }
-function showPrompt(msg) {
+function showPrompt(msg, valorInicial) {
   return new Promise(function (resolve) {
     var m = document.getElementById('promptModal');
     var msgEl = document.getElementById('promptMsg');
@@ -1001,7 +1003,7 @@ function showPrompt(msg) {
     var cancel = document.getElementById('promptCancel');
     if (!m || !msgEl || !inp || !ok || !cancel) { resolve(null); return; }
     msgEl.textContent = String(msg == null ? '' : msg);
-    inp.value = '';
+    inp.value = String(valorInicial == null ? '' : valorInicial);
     m.hidden = false;
     function done(v) { m.hidden = true; ok.onclick = null; cancel.onclick = null; resolve(v); }
     ok.onclick = function () { done(inp.value); };
@@ -5539,7 +5541,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.45';
+  txt += 'Versión 2.5.47';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
@@ -6245,6 +6247,18 @@ var cloudInvUnsub = null;
 var cloudInvItemsUnsub = null;
 var invFotoItemId = null;
 var invSincronizandoManual = false;
+// Idempotencia Excel (297): en el teléfono de Gerardo, al darle
+// «abrir» en el selector se le crearon dos inventarios de una sola
+// elección. El flujo no tenía ninguna guardia: un doble disparo del
+// evento change (WebView de Android) o una segunda invocación del
+// handler corría invCrear dos veces, cada una con su propio id (la
+// fusión local/nube por id estaba bien: eran dos inventarios
+// distintos). Vuelo único para crear-desde-Excel y para subir Excel
+// a un inventario abierto, botón deshabilitado mientras corre, y la
+// misma selección repetida justo al terminar se ignora.
+var invCreandoDesdeExcel = false;
+var invSubiendoExcel = false;
+var invUltimaCreacionExcel = null;
 var INV_ESTADO_LABEL = { pendiente: 'Falta verificar', verificado: 'Verificado', diferencia: 'Diferencia de serie', no_encontrado: 'No encontrado' };
 
 var INV_ETIQUETA_URL_BASE = 'https://checklist-soporte.web.app/inventario.html';
@@ -7756,30 +7770,60 @@ function invMensajeImportacionExcel(res, infoHojas) {
     (desglose.length ? ' (' + desglose.join('; ') + ')' : '') +
     duplicados + '.';
 }
+// Lee un archivo .xlsx/.csv con el parser de siempre y devuelve los
+// equipos + el detalle por pestaña, sin tocar ningún inventario:
+// así «crear desde Excel» puede validar el archivo ANTES de crear
+// nada (si no es válido o no trae equipos, no queda huérfano).
+async function invParseArchivoExcel(file) {
+  var parsed, infoHojas = null;
+  if (/\.csv$/i.test(file.name || '')) {
+    parsed = invEquiposDesdeFilas(invParseCsv(await file.text()));
+    parsed.equipos.forEach(function (eq) {
+      eq.hoja = 'CSV';
+      if (eq.origenExcel) eq.origenExcel.hoja = 'CSV';
+    });
+    infoHojas = [{ nombre: 'CSV', total: parsed.equipos.length,
+      encabezados: parsed.encabezados || [], saltada: false,
+      conEncabezados: parsed.conEncabezados }];
+  } else {
+    parsed = invEquiposDesdeHojas(
+      await invParseXlsxHojas(await file.arrayBuffer()));
+    infoHojas = parsed.hojas;
+  }
+  return { parsed: parsed, infoHojas: infoHojas };
+}
+function invMensajeSinEquiposExcel(infoHojas) {
+  var saltadas = (infoHojas || []).filter(function (h) { return h.saltada; });
+  return 'No se encontraron equipos en el archivo. Revisa que tenga columnas de Equipo/Modelo y Serie.' +
+    (saltadas.length ? ' Se saltaron las pestañas sin encabezados: ' +
+      saltadas.map(function (h) { return h.nombre; }).join(', ') + '.' : '');
+}
+function invFirmaArchivoExcel(file) {
+  return [String((file && file.name) || ''), (file && file.size) || 0,
+    (file && file.lastModified) || 0].join('|');
+}
+function invExcelBotonOcupado(id, ocupado) {
+  var btn = document.getElementById(id);
+  if (btn) btn.disabled = !!ocupado;
+}
 async function invSubirExcelArchivo(file) {
   var status = document.getElementById('invExcelStatus');
   if (!file) return null;
+  if (invSubiendoExcel) {
+    // Doble disparo del selector (297): la segunda importación del
+    // mismo archivo se ignora; la deduplicación ya cubría las filas
+    // con origen/serie real, pero las de serie de relleno sin origen
+    // se habrían duplicado.
+    if (status) status.textContent = 'Ya se está importando un Excel: espera a que termine.';
+    return null;
+  }
+  invSubiendoExcel = true;
+  invExcelBotonOcupado('btnInvExcel', true);
   try {
-    var parsed, infoHojas = null;
-    if (/\.csv$/i.test(file.name || '')) {
-      parsed = invEquiposDesdeFilas(invParseCsv(await file.text()));
-      parsed.equipos.forEach(function (eq) {
-        eq.hoja = 'CSV';
-        if (eq.origenExcel) eq.origenExcel.hoja = 'CSV';
-      });
-      infoHojas = [{ nombre: 'CSV', total: parsed.equipos.length,
-        encabezados: parsed.encabezados || [], saltada: false,
-        conEncabezados: parsed.conEncabezados }];
-    } else {
-      parsed = invEquiposDesdeHojas(
-        await invParseXlsxHojas(await file.arrayBuffer()));
-      infoHojas = parsed.hojas;
-    }
+    var lectura = await invParseArchivoExcel(file);
+    var parsed = lectura.parsed, infoHojas = lectura.infoHojas;
     if (!parsed.equipos.length) {
-      var saltadas = (infoHojas || []).filter(function (h) { return h.saltada; });
-      var sinEquipos = 'No se encontraron equipos en el archivo. Revisa que tenga columnas de Equipo/Modelo y Serie.' +
-        (saltadas.length ? ' Se saltaron las pestañas sin encabezados: ' +
-          saltadas.map(function (h) { return h.nombre; }).join(', ') + '.' : '');
+      var sinEquipos = invMensajeSinEquiposExcel(infoHojas);
       if (status) status.textContent = sinEquipos;
       showToast('No se encontraron equipos en el archivo.');
       return parsed;
@@ -7795,6 +7839,162 @@ async function invSubirExcelArchivo(file) {
     var err = 'No se pudo leer el Excel: ' + (e && e.message ? e.message : 'archivo no válido');
     if (status) status.textContent = err;
     showToast(err);
+    return null;
+  } finally {
+    invSubiendoExcel = false;
+    invExcelBotonOcupado('btnInvExcel', false);
+  }
+}
+// ---- Crear inventario directo desde Excel (296): elegir archivo ->
+// se parsea y valida primero -> nombre editable (por defecto el del
+// archivo sin extensión; si escribió nombre/área/fecha en «Nuevo
+// inventario», esos mandan) -> se crea y se importan todas las
+// pestañas con el parser/deduplicación/origen de siempre -> queda
+// abierto con el resumen. Cancelar (archivo o nombre), archivo
+// inválido o sin equipos: no se crea ningún inventario vacío.
+function invNombreDesdeArchivo(nombreArchivo) {
+  var base = String(nombreArchivo == null ? '' : nombreArchivo)
+    .split(/[\\/]/).pop().replace(/\.(xlsx|csv)$/i, '').trim();
+  return base || 'Inventario desde Excel';
+}
+function invMensajeCrearDesdeExcel(nombre, res, infoHojas) {
+  var agregadosPorHoja = {};
+  (res.porHoja || []).forEach(function (c) {
+    agregadosPorHoja[c.nombre] = c.agregados;
+  });
+  var conEquipos = (infoHojas || []).filter(function (h) {
+    return !h.saltada && h.total > 0;
+  });
+  var saltadas = (infoHojas || []).filter(function (h) { return h.saltada; });
+  var desglose = conEquipos.map(function (h) {
+    return h.nombre + ': ' + (agregadosPorHoja[h.nombre] || 0);
+  });
+  if (saltadas.length) {
+    desglose.push('se saltó: ' + saltadas.map(function (h) {
+      return h.nombre;
+    }).join(', '));
+  }
+  var duplicados = res.duplicados
+    ? ', ' + res.duplicados + ' duplicado(s) por serie ya presente' : '';
+  return 'Inventario «' + nombre + '» creado desde Excel: ' +
+    res.agregados + ' equipo(s) de ' + conEquipos.length +
+    (conEquipos.length === 1 ? ' pestaña' : ' pestañas') +
+    (desglose.length ? ' (' + desglose.join('; ') + ')' : '') +
+    duplicados + '. Ya quedó abierto para verificar o compartir.';
+}
+async function invCrearInventarioDesdeExcelArchivo(file, opciones) {
+  opciones = opciones || {};
+  var status = document.getElementById('invCrearExcelStatus');
+  function avisar(msg) {
+    if (status) status.textContent = msg;
+    showToast(msg);
+  }
+  if (invCreandoDesdeExcel) {
+    // Vuelo único (297): un segundo disparo del selector mientras el
+    // primero parsea, espera el nombre o importa no crea otro
+    // inventario.
+    if (status) status.textContent = 'Ya se está creando el inventario desde el Excel: espera a que termine.';
+    return null;
+  }
+  if (file && invUltimaCreacionExcel &&
+      invUltimaCreacionExcel.firma === invFirmaArchivoExcel(file) &&
+      Date.now() - invUltimaCreacionExcel.en < 3000) {
+    // La misma selección repetida justo al terminar (297): es el eco
+    // del selector, no una segunda creación pedida.
+    if (status) status.textContent = 'Ese archivo ya se acaba de importar: no se creó otro inventario.';
+    return null;
+  }
+  invCreandoDesdeExcel = true;
+  invExcelBotonOcupado('btnInvCrearExcel', true);
+  try {
+    var resultado = await invCrearInventarioDesdeExcelInterno(file, opciones, avisar);
+    if (file && resultado && resultado.inventario) {
+      // Solo una creación lograda deja firma: cancelar o fallar y
+      // reintentar el mismo archivo enseguida sigue permitido.
+      invUltimaCreacionExcel = { firma: invFirmaArchivoExcel(file), en: Date.now() };
+    }
+    return resultado;
+  } finally {
+    invCreandoDesdeExcel = false;
+    invExcelBotonOcupado('btnInvCrearExcel', false);
+  }
+}
+async function invCrearInventarioDesdeExcelInterno(file, opciones, avisar) {
+  var status = document.getElementById('invCrearExcelStatus');
+  if (!file) {
+    avisar('Creación cancelada: no se creó ningún inventario.');
+    return null;
+  }
+  if (!/\.(xlsx|csv)$/i.test(file.name || '')) {
+    avisar('Ese archivo no es un Excel válido: elige un .xlsx o .csv. No se creó ningún inventario.');
+    return null;
+  }
+  var inv = null;
+  try {
+    var lectura = await invParseArchivoExcel(file);
+    var parsed = lectura.parsed, infoHojas = lectura.infoHojas;
+    if (!parsed.equipos.length) {
+      avisar(invMensajeSinEquiposExcel(infoHojas) +
+        ' No se creó ningún inventario.');
+      return null;
+    }
+    var nombreForm = String((document.getElementById('fInvNombre') || {}).value || '').trim();
+    var nombreDefecto = String(opciones.nombreDefecto || '').trim() ||
+      nombreForm || invNombreDesdeArchivo(file.name);
+    var nombre;
+    if (opciones.nombre != null) {
+      nombre = String(opciones.nombre).trim();
+    } else {
+      var conEquipos = infoHojas.filter(function (h) {
+        return !h.saltada && h.total > 0;
+      }).length;
+      var confirmar = typeof opciones.confirmarNombre === 'function'
+        ? opciones.confirmarNombre : showPrompt;
+      nombre = await confirmar(
+        'Se encontraron ' + parsed.equipos.length + ' equipo(s) en ' +
+        conEquipos + (conEquipos === 1 ? ' pestaña' : ' pestañas') +
+        '. Nombre del inventario (puedes editarlo):', nombreDefecto);
+      if (nombre == null) {
+        avisar('Creación cancelada: no se creó ningún inventario.');
+        return null;
+      }
+      nombre = String(nombre).trim() || nombreDefecto;
+    }
+    if (!nombre) nombre = nombreDefecto;
+    var fecha = String(opciones.fecha ||
+      (document.getElementById('fInvFecha') || {}).value || '').trim() || hoyISO();
+    var area = opciones.area != null ? String(opciones.area).trim()
+      : String((document.getElementById('fInvArea') || {}).value || '').trim();
+    inv = invCrear(nombre, fecha, area);
+    if (!inv) {
+      avisar('No se pudo crear el inventario: no quedó ninguno nuevo.');
+      return null;
+    }
+    var res = invImportarEquipos(parsed.equipos, inv.id, infoHojas);
+    if (!res.agregados) {
+      await invEliminarInventario(inv.id);
+      avisar('El archivo no dejó equipos para agregar: no se creó ningún inventario.');
+      return null;
+    }
+    invSeleccionar(inv.id);
+    ['fInvNombre', 'fInvArea'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    var msg = invMensajeCrearDesdeExcel(inv.nombre, res, infoHojas);
+    if (status) status.textContent = msg;
+    var statusDetalle = document.getElementById('invExcelStatus');
+    if (statusDetalle) statusDetalle.textContent = msg;
+    showToast(msg);
+    return { inventario: inv, equipos: parsed.equipos,
+      agregados: res.agregados, duplicados: res.duplicados,
+      porHoja: res.porHoja, hojas: infoHojas, mensaje: msg };
+  } catch (e) {
+    if (inv) { try { await invEliminarInventario(inv.id); } catch (e2) {} }
+    var err = 'No se pudo crear el inventario desde el Excel: ' +
+      (e && e.message ? e.message : 'archivo no válido') +
+      '. No se creó ningún inventario.';
+    avisar(err);
     return null;
   }
 }
@@ -8982,7 +9182,25 @@ document.getElementById('btnInvEqAgregar').addEventListener('click', function ()
     showToast('Equipo agregado ✓');
   }
 });
+document.getElementById('btnInvCrearExcel').addEventListener('click', function () {
+  if (invCreandoDesdeExcel) return;
+  document.getElementById('fInvCrearExcel').click();
+});
+document.getElementById('fInvCrearExcel').addEventListener('change', function (e) {
+  var file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (file) invCrearInventarioDesdeExcelArchivo(file);
+  else {
+    var st = document.getElementById('invCrearExcelStatus');
+    if (st) st.textContent = 'Creación cancelada: no se creó ningún inventario.';
+  }
+});
+document.getElementById('fInvCrearExcel').addEventListener('cancel', function () {
+  var st = document.getElementById('invCrearExcelStatus');
+  if (st) st.textContent = 'Creación cancelada: no se creó ningún inventario.';
+});
 document.getElementById('btnInvExcel').addEventListener('click', function () {
+  if (invSubiendoExcel) return;
   if (!invFind(invSeleccionado)) { showToast('Primero crea o abre un inventario.'); return; }
   document.getElementById('fInvExcel').click();
 });
