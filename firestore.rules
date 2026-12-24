@@ -140,6 +140,21 @@ service cloud.firestore {
         || resource.data.creadoPor == request.auth.uid);
     }
 
+    // Mochila de proyecto (2.5.48): una mochila por proyecto con sus
+    // materiales adentro del documento. Cada analista ve solo las
+    // suyas (creadoPor propio, mismo patrón que /inventarios/{id}
+    // sin compartir); el admin ve todas. Crear solo como uno mismo;
+    // el dueño no cambia al actualizar; borrar solo dueño/admin.
+    match /mochilas/{id} {
+      allow list, get: if isActive() && (isAdmin()
+        || resource.data.creadoPor == request.auth.uid);
+      allow create: if isActive() && request.resource.data.creadoPor == request.auth.uid;
+      allow update: if isActive() && (isAdmin()
+        || resource.data.creadoPor == request.auth.uid)
+        && request.resource.data.creadoPor == resource.data.creadoPor;
+      allow delete: if isActive() && (isAdmin() || resource.data.creadoPor == request.auth.uid);
+    }
+
     // Chat individual (1 a 1): solo los dos participantes pueden leer y
     // enviar mensajes; el mensaje debe llevar su propio uid como remitente
     // y a los dos participantes. Tampoco guarda historial: los mensajes

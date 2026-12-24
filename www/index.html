@@ -192,7 +192,7 @@
     <img class="login-logo" src="lab-icon.png" alt="Checklist de Soporte">
     <h1>Checklist de Soporte</h1>
     <p class="login-sub">Ingresa con tu usuario para ver y registrar equipos.</p>
-    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.47</p>
+    <p class="login-sub" style="font-size:11px;color:#999">Versión 2.5.49</p>
     <div id="loginBox">
       <form id="loginForm">
         <div class="field"><label>Usuario o correo</label><input id="loginEmail" type="text" placeholder="usuario o tu@correo.com" autocomplete="username"></div>
@@ -281,6 +281,7 @@
       <button class="menu-btn green" id="btnGoCarta"><span class="ic">📑</span><span>Carta Responsiva<small>resguardo de equipo de cómputo</small></span></button>
       <button class="menu-btn dark" id="btnGoSolucionar"><span class="ic">🛠️</span><span>Solucionar problemas<small>chat de ayuda para la PC</small></span></button>
       <button class="menu-btn green" id="btnGoInventarios"><span class="ic">📦</span><span>Inventarios<small>verifica equipos por serie o foto</small></span></button>
+      <button class="menu-btn green" id="btnGoMochilas"><span class="ic">🎒</span><span>Mochila de proyecto<small>materiales de limpieza por proyecto</small></span></button>
       <button class="menu-btn dark" id="btnGoRemoto"><span class="ic">👁️</span><span>Ver pantalla remota<small>solo ver, sin controlar</small></span></button>
     </div>
   </div>
@@ -441,7 +442,7 @@
   <div class="card">
     <b>Acerca de</b>
     <div class="line">App: Checklist de Soporte</div>
-    <div class="line">Versión: 2.5.47</div>
+    <div class="line">Versión: 2.5.49</div>
     <div class="line" id="focusDiag">Foco: — · Elemento activo: —</div>
     <div class="line">Contacto: <a href="mailto:gerardo.cruzhz@linux.com">gerardo.cruzhz@linux.com</a></div>
     <div class="sub">© Gerardo Cruz Hernandez</div>
@@ -848,6 +849,52 @@
       <input type="file" id="fInvFoto" accept="image/*" hidden>
     </div>
     <div class="actions"><button class="btn-ghost" id="btnInvVolver">← Volver a Inicio</button></div>
+  </div>
+  <div id="viewMochilas" hidden>
+    <div class="card">
+      <b>🎒 Mochila de proyecto</b>
+      <div class="share-note">Una mochila por proyecto: cada mochila nueva nace con los 6 materiales base de limpieza (sopladora, líquidos, espuma, trapos y cepillo) y los puedes editar, agregar o borrar sin afectar a las demás. Marca cada material cuando ya esté en la mochila y genera el reporte en Excel (CANTIDAD, UMB y DESCRIPCION) o el texto listo para WhatsApp.</div>
+    </div>
+    <div class="panel">
+      <b>Nueva mochila</b>
+      <div class="grid2">
+        <div class="field"><label>Nombre / proyecto</label><input id="fMochilaNombre" placeholder="Proyecto Saltillo…"></div>
+        <div class="field"><label>Fecha</label><input id="fMochilaFecha" type="date"></div>
+      </div>
+      <div class="actions"><button class="btn-green" id="btnMochilaCrear">➕ Crear mochila</button></div>
+    </div>
+    <div class="panel">
+      <b>Mis mochilas</b>
+      <div class="actions"><button class="btn-ghost" id="btnMochilaSincronizar">🔄 Sincronizar</button></div>
+      <div class="share-note" id="mochilaSyncStatus"></div>
+      <div id="mochilaLista"><div class="empty">Todavía no hay mochilas. Crea la primera arriba: nace con los 6 materiales base de limpieza.</div></div>
+    </div>
+    <div class="panel" id="mochilaDetallePanel" hidden>
+      <b id="mochilaDetalleTitulo">Mochila</b>
+      <div class="share-note" id="mochilaDetalleMeta"></div>
+      <div class="share-note" id="mochilaAvance"></div>
+      <div class="grid2">
+        <div class="field"><label>Nombre / proyecto</label><input id="mochilaDetalleNombre" placeholder="Proyecto…"></div>
+        <div class="field"><label>Fecha</label><input id="mochilaDetalleFecha" type="date"></div>
+      </div>
+      <div class="actions"><button class="btn-ghost" id="btnMochilaNombreGuardar">💾 Guardar nombre y fecha</button></div>
+      <div class="actions">
+        <button class="btn-dark" id="btnMochilaExcel">📊 Reporte Excel</button>
+        <button class="btn-dark" id="btnMochilaWhatsApp">💬 WhatsApp</button>
+        <button class="btn-ghost" id="btnMochilaCopiar">📋 Copiar texto</button>
+      </div>
+      <div class="share-note">El Excel trae la tabla con formato (título del proyecto, encabezado y filas alternadas) y solo las columnas CANTIDAD, UMB y DESCRIPCION, una fila por material. El texto de WhatsApp lleva el nombre y la fecha de la mochila y la lista «cantidad UMB — descripción», con ✅ en lo que ya está en la mochila.</div>
+      <b>Materiales</b>
+      <div id="mochilaMateriales"><div class="empty">Esta mochila no tiene materiales: agrega el primero abajo.</div></div>
+      <b>Agregar material</b>
+      <div class="grid2">
+        <div class="field"><label>Cantidad</label><input id="fMochilaMatCantidad" type="number" min="0" step="any" placeholder="1"></div>
+        <div class="field"><label>UMB</label><input id="fMochilaMatUmb" value="PIEZA"></div>
+        <div class="field full"><label>Descripción</label><textarea id="fMochilaMatDescripcion" rows="3" placeholder="Descripción larga del material…"></textarea></div>
+      </div>
+      <div class="actions"><button class="btn-green" id="btnMochilaMatAgregar">➕ Agregar material</button></div>
+    </div>
+    <div class="actions"><button class="btn-ghost" id="btnMochilaVolver">← Volver a Inicio</button></div>
   </div>
   <div id="viewRemoto" hidden>
     <div class="card">
@@ -3218,20 +3265,60 @@ function buildXlsxWorkbook(hojas) {
       }).join('') + '</cols>';
     }
     var sheetRows = '';
+    // Tabla estética (299, Excel de la mochila): título y subtítulo
+    // combinados arriba, encabezado con relleno, bordes en toda la
+    // tabla, filas alternadas y pie con el avance. Solo aplica a las
+    // hojas que lo piden (hoja.tablaEstetica); el resto no cambia.
+    var tabla = !!hoja.tablaEstetica;
+    var nCols = Math.max(headers.length, 1);
+    var merges = [];
+    var headerRow = 1;
+    if (tabla) {
+      var ultimaCol = colLetter(nCols - 1);
+      sheetRows += '<row r="1" ht="32" customHeight="1">' +
+        xlsxCell(1, 0, hoja.titulo || '', 2) + '</row>';
+      sheetRows += '<row r="2" ht="21" customHeight="1">' +
+        xlsxCell(2, 0, hoja.subtitulo || '', 3) + '</row>';
+      merges.push('A1:' + ultimaCol + '1', 'A2:' + ultimaCol + '2');
+      headerRow = 3;
+    }
     if (headers.length) {
-      sheetRows += '<row r="1" ht="30" customHeight="1">' +
-        headers.map(function (h, i) { return xlsxCell(1, i, h, 1); }).join('') +
+      sheetRows += '<row r="' + headerRow + '" ht="' + (tabla ? 26 : 30) +
+        '" customHeight="1">' +
+        headers.map(function (h, i) {
+          return xlsxCell(headerRow, i, h, tabla ? 4 : 1);
+        }).join('') +
         '</row>';
     }
-    var startRow = headers.length ? 2 : 1;
+    var startRow = headers.length ? headerRow + 1 : 1;
     rows.forEach(function (vals, idx) {
       var r = startRow + idx;
       var ht = hoja.rowHeights && hoja.rowHeights[r];
+      if (tabla && !ht) {
+        // Alto según el largo de la descripción (columna ancha con
+        // ajuste de texto): que se lea completa sin cortarse.
+        var desc = String((vals && vals[2]) || '');
+        var lineas = Math.max(1, Math.ceil(desc.length / 94));
+        ht = Math.min(105, Math.max(30, lineas * 15 + 12));
+      }
       sheetRows += '<row r="' + r + '"' +
         (ht ? ' ht="' + ht + '" customHeight="1"' : '') + '>' +
-        (vals || []).map(function (v, i) { return xlsxCell(r, i, v); }).join('') +
+        (vals || []).map(function (v, i) {
+          if (!tabla) return xlsxCell(r, i, v);
+          var alt = idx % 2 === 1;
+          var estilo = i === 0 ? (alt ? 11 : 10)
+            : i === 1 ? (alt ? 6 : 5)
+            : (alt ? 8 : 7);
+          return xlsxCell(r, i, v, estilo);
+        }).join('') +
         '</row>';
     });
+    if (tabla && hoja.pie) {
+      var pieRow = startRow + rows.length;
+      sheetRows += '<row r="' + pieRow + '" ht="22" customHeight="1">' +
+        xlsxCell(pieRow, 0, hoja.pie, 9) + '</row>';
+      merges.push('A' + pieRow + ':' + colLetter(nCols - 1) + pieRow);
+    }
     var drawing = '';
     if (hoja.images && hoja.images.length) {
       drawing = '<drawing r:id="rId1"/>';
@@ -3272,16 +3359,34 @@ function buildXlsxWorkbook(hojas) {
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing"' +
         ' Target="../drawings/drawing' + (sheetIdx + 1) + '.xml"/></Relationships>';
     }
+    var freezeRow = tabla ? 3 : 1;
     sheetXmls.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"' +
       ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      (tabla
+        ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>'
+        : '') +
       (headers.length
-        ? '<sheetViews><sheetView workbookViewId="0">' +
-          '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' +
-          '<selection pane="bottomLeft" activeCell="A2" sqref="A2"/>' +
+        ? '<sheetViews><sheetView workbookViewId="0" showGridLines="' +
+          (tabla ? '0' : '1') + '">' +
+          '<pane ySplit="' + freezeRow + '" topLeftCell="A' + (freezeRow + 1) +
+          '" activePane="bottomLeft" state="frozen"/>' +
+          '<selection pane="bottomLeft" activeCell="A' + (freezeRow + 1) +
+          '" sqref="A' + (freezeRow + 1) + '"/>' +
           '</sheetView></sheetViews>'
         : '') +
-      cols + '<sheetData>' + sheetRows + '</sheetData>' + drawing +
+      cols + '<sheetData>' + sheetRows + '</sheetData>' +
+      (merges.length
+        ? '<mergeCells count="' + merges.length + '">' + merges.map(function (m) {
+            return '<mergeCell ref="' + m + '"/>';
+          }).join('') + '</mergeCells>'
+        : '') +
+      (tabla
+        ? '<pageSetup paperSize="1" orientation="portrait" fitToWidth="1" fitToHeight="0"/>' +
+          '<pageMargins left="0.35" right="0.35" top="0.45" bottom="0.45" header="0.2" footer="0.2"/>' +
+          '<headerFooter><oddFooter><C>&amp;P de &amp;N</C></oddFooter></headerFooter>'
+        : '') +
+      drawing +
       '</worksheet>');
   });
   var contentTypes = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -3311,7 +3416,16 @@ function buildXlsxWorkbook(hojas) {
     '<sheets>' + nombres.map(function (nombre, i) {
       return '<sheet name="' + xmlEsc(nombre) + '" sheetId="' + (i + 1) +
         '" r:id="rId' + (i + 1) + '"/>';
-    }).join('') + '</sheets></workbook>';
+    }).join('') + '</sheets>' +
+    (hojas.some(function (h) { return h.tablaEstetica; })
+      ? '<definedNames>' + hojas.map(function (h, i) {
+          return h.tablaEstetica
+            ? '<definedName name="_xlnm.Print_Titles" localSheetId="' + i +
+              '">\'' + xmlEsc(nombres[i].replace(/'/g, "''")) + '\'!$1:$3</definedName>'
+            : '';
+        }).join('') + '</definedNames>'
+      : '') +
+    '</workbook>';
   var wbRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
     hojas.map(function (h, i) {
@@ -3321,16 +3435,56 @@ function buildXlsxWorkbook(hojas) {
     }).join('') +
     '<Relationship Id="rId' + (hojas.length + 1) +
     '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+  // Estilos: 0 normal, 1 encabezado en negrita (de siempre) y, para la
+  // tabla estética de la mochila (299), 2 título, 3 subtítulo naranja,
+  // 4 encabezado verde azulado con texto blanco, 5/6 UMB centrada
+  // (normal/alternada), 7/8 descripción con ajuste de texto, 9 pie con
+  // avance y 10/11 cantidad centrada en negrita. Colores del logo:
+  // verde azulado #0C4A42/#0F766E y naranja #F59E0B.
+  var bordeTabla = '<border><left style="thin"><color rgb="FFB7C9C4"/></left>' +
+    '<right style="thin"><color rgb="FFB7C9C4"/></right>' +
+    '<top style="thin"><color rgb="FFB7C9C4"/></top>' +
+    '<bottom style="thin"><color rgb="FFB7C9C4"/></bottom><diagonal/></border>';
+  function relleno(rgb) {
+    return '<fill><patternFill patternType="solid"><fgColor rgb="' + rgb +
+      '"/><bgColor rgb="' + rgb + '"/></patternFill></fill>';
+  }
+  function xfTabla(fontId, fillId, horizontal) {
+    return '<xf numFmtId="0" fontId="' + fontId + '" fillId="' + fillId +
+      '" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"' +
+      ' applyAlignment="1"><alignment horizontal="' + horizontal +
+      '" vertical="center" wrapText="1"/></xf>';
+  }
   var styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<fonts><font><sz val="11"/><name val="Calibri"/></font>' +
-    '<font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
-    '<fills><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
-    '<borders><border><left/><right/><top/><bottom/><diagonal/></border></borders>' +
-    '<cellStyleXfs><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
-    '<cellXfs><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+    '<fonts count="7"><font><sz val="11"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="11"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="16"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="11"/><color rgb="FF0C322C"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="12"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>' +
+    '<font><sz val="11"/><color rgb="FF1F2937"/><name val="Calibri"/></font>' +
+    '<font><b/><sz val="12"/><color rgb="FF0C4A42"/><name val="Calibri"/></font></fonts>' +
+    '<fills count="8"><fill><patternFill patternType="none"/></fill>' +
+    '<fill><patternFill patternType="gray125"/></fill>' +
+    relleno('FF0C4A42') + relleno('FFF59E0B') + relleno('FF0F766E') +
+    relleno('FFFFFFFF') + relleno('FFE6F4F1') + relleno('FFFEF3C7') +
+    '</fills>' +
+    '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>' +
+    bordeTabla + '</borders>' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+    '<cellXfs count="12"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
     '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1">' +
-    '<alignment vertical="center" wrapText="1"/></xf></cellXfs>' +
+    '<alignment vertical="center" wrapText="1"/></xf>' +
+    '<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1">' +
+    '<alignment horizontal="left" vertical="center"/></xf>' +
+    '<xf numFmtId="0" fontId="3" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1">' +
+    '<alignment horizontal="left" vertical="center"/></xf>' +
+    xfTabla(4, 4, 'center') + xfTabla(5, 5, 'center') + xfTabla(5, 6, 'center') +
+    xfTabla(5, 5, 'left') + xfTabla(5, 6, 'left') +
+    '<xf numFmtId="0" fontId="3" fillId="7" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' +
+    '<alignment horizontal="left" vertical="center"/></xf>' +
+    xfTabla(6, 5, 'center') + xfTabla(6, 6, 'center') +
+    '</cellXfs>' +
     '<cellStyles><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
   var archivos = [
     { name: '[Content_Types].xml', data: enc.encode(contentTypes) },
@@ -5541,7 +5695,7 @@ function solResumenTexto() {
   else (d.hallazgos || []).forEach(function (h) { txt += (icon[h.nivel] || '•') + ' ' + h.texto + '\n'; });
   if (solAplicados.length) txt += 'Arreglos hechos: ' + solAplicados.join(', ') + '.\n';
   if (solEstado.vivo && solEstado.vivo.length) txt += 'Revisiones en vivo: ' + solEstado.vivo.map(function (l) { return l.texto; }).join(' ') + '\n';
-  txt += 'Versión 2.5.47';
+  txt += 'Versión 2.5.49';
   return txt;
 }
 document.getElementById('btnSolChatSend').addEventListener('click', function () {
@@ -9329,6 +9483,625 @@ document.getElementById('invCompartirToggle').addEventListener('change', functio
 document.getElementById('btnInvVolver').addEventListener('click', function () { showVista('inicio'); });
 invCargarLocal();
 
+
+// ---------- Mochila de proyecto (298) ----------
+// Varias mochilas, una por proyecto (nombre + fecha). Cada mochila
+// nueva nace precargada con los 6 materiales base de limpieza que
+// Gerardo dictó el 2026-12-24 (descripciones literales); se editan por
+// mochila sin afectar a las demás. Cada material: CANTIDAD (número),
+// UMB (texto, por defecto PIEZA) y DESCRIPCION (texto largo), con
+// check «ya está en la mochila» y avance («4 de 6 en la mochila»).
+// Sincronización como Inventarios: colección Firestore 'mochilas'
+// (un documento por mochila con sus materiales adentro, son pocos),
+// caché local + pendienteSync sin conexión; cada analista ve solo las
+// suyas (creadoPor propio), el admin todas. SIN compartir con otros
+// usuarios: no se pidió. Reportes: Excel con columnas exactas
+// CANTIDAD | UMB | DESCRIPCION y texto listo para WhatsApp.
+var MOCHILA_LS_KEY = 'checklist-soporte-mochilas-v1';
+var MOCHILA_MATERIALES_BASE = [
+  { cantidad: 1, umb: 'PIEZA', descripcion: 'Sopladora Marca: WolfBox, Modelo: Tipo/Type 1. Super Power TurboFan, No. de serie: X004SLKZET, con 1 boquilla. Para quitar polvo y eliminar pelusas de equipo de cómputo.' },
+  { cantidad: 1, umb: 'PIEZA', descripcion: 'Líquido en spray Limpiador desengrasante dielectrico Marca: COMPUKLIN, No. de Identificador: 7503002196090, es un limpiador desengrasante de alta seguridad para tarjetas y componentes electrónicos, para las tarjetas y dispositivos electrónicos de las computadoras' },
+  { cantidad: 1, umb: 'PIEZA', descripcion: 'Espuma Antiestática Marca: SABO, No. de Identificador: 1117600100, es una espuma limpiadora especial para teclados y carcasas, para limpiar las partes externas de las computadoras.' },
+  { cantidad: 1, umb: 'PIEZA', descripcion: 'Líquido con atomizador Compucare Marca: STEREN No. de Identificador: PO 320330, permite limpiar, desmanchar y desengrasar las pantallas o displays de las computadoras o laptops.' },
+  { cantidad: 2, umb: 'PIEZA', descripcion: 'Trapos color azul 20 cm x 20 cm, sirve para quitar el polvo y los excesos de los líquidos de mantenimiento.' },
+  { cantidad: 1, umb: 'PIEZA', descripcion: 'Cepillo dental color azul, para limpieza de teclados y superficies externas' }
+];
+var mochilas = [];
+var mochilaSeleccionada = null;
+var mochilaEditandoMatId = null;
+var cloudMochilasUnsub = null;
+function mochilaMaterialesBase() {
+  return MOCHILA_MATERIALES_BASE.map(function (m) {
+    return { id: uid(), cantidad: m.cantidad, umb: m.umb,
+      descripcion: m.descripcion, enMochila: false };
+  });
+}
+function mochilaCargarLocal() {
+  try {
+    var raw = localStorage.getItem(MOCHILA_LS_KEY);
+    if (!raw) return;
+    var d = JSON.parse(raw);
+    if (d && Array.isArray(d.mochilas)) mochilas = d.mochilas;
+  } catch (e) { /* caché corrupta: se ignora */ }
+}
+function mochilaGuardarLocal() {
+  try {
+    localStorage.setItem(MOCHILA_LS_KEY, JSON.stringify({ mochilas: mochilas }));
+  } catch (e) { /* sin almacenamiento: queda en memoria */ }
+  mochilaActualizarBotonSincronizar();
+}
+function mochilaFind(id) {
+  var f = null;
+  mochilas.forEach(function (x) { if (x.id === id) f = x; });
+  return f;
+}
+function mochilaMaterialFind(mochila, matId) {
+  var f = null;
+  ((mochila && mochila.materiales) || []).forEach(function (x) {
+    if (x.id === matId) f = x;
+  });
+  return f;
+}
+function mochilaEsDueno(m) {
+  return !!(m && cloudUser && m.creadoPor === cloudUser.uid);
+}
+function mochilaPuedeAdministrar(m) {
+  return !!(m && (!cloudUser || cloudRole === 'admin' || mochilaEsDueno(m)));
+}
+function mochilaResumen(m) {
+  var mats = (m && m.materiales) || [];
+  var en = 0;
+  mats.forEach(function (x) { if (x.enMochila) en++; });
+  return { total: mats.length, enMochila: en, faltan: mats.length - en };
+}
+function mochilaAvanceTexto(m) {
+  var r = mochilaResumen(m);
+  if (!r.total) return 'Sin materiales todavía.';
+  return r.enMochila + ' de ' + r.total + ' en la mochila' +
+    (r.faltan ? ' · faltan ' + r.faltan : ' · 🎉 mochila completa');
+}
+function mochilaFechaTexto(fecha) {
+  var s = String(fecha || '').trim();
+  var mm = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (mm) return mm[3] + '/' + mm[2] + '/' + mm[1];
+  return s;
+}
+function mochilaDocNube(m) {
+  var c = Object.assign({}, m);
+  delete c.pendienteSync;
+  c.materiales = (m.materiales || []).map(function (x) {
+    return { id: x.id, cantidad: x.cantidad, umb: x.umb,
+      descripcion: x.descripcion, enMochila: !!x.enMochila };
+  });
+  c.resumen = mochilaResumen(m);
+  return c;
+}
+function mochilaCloudOk() {
+  return !!(CLOUD_ENABLED && cloudUser && window.Cloud &&
+    window.Cloud.upsertMochila);
+}
+async function mochilaSubir(m) {
+  if (!m) return false;
+  if (!CLOUD_ENABLED) {
+    // Modo local: no hay nube a la que subir, no queda pendiente.
+    m.pendienteSync = false;
+    mochilaGuardarLocal();
+    return true;
+  }
+  if (!mochilaCloudOk()) {
+    m.pendienteSync = true;
+    mochilaGuardarLocal();
+    return false;
+  }
+  try {
+    await window.Cloud.upsertMochila(mochilaDocNube(m));
+    m.pendienteSync = false;
+    mochilaGuardarLocal();
+    return true;
+  } catch (e) {
+    m.pendienteSync = true;
+    mochilaGuardarLocal();
+    return false;
+  }
+}
+function mochilaTocar(m) {
+  if (!m) return;
+  m.resumen = mochilaResumen(m);
+  m.updatedAt = Date.now();
+  if (CLOUD_ENABLED) m.pendienteSync = true;
+  mochilaGuardarLocal();
+  mochilaSubir(m);
+}
+function mochilaPendientesSync() {
+  var n = 0;
+  mochilas.forEach(function (m) { if (m.pendienteSync) n++; });
+  return n;
+}
+function mochilaActualizarBotonSincronizar() {
+  var btn = document.getElementById('btnMochilaSincronizar');
+  if (!btn) return;
+  var n = mochilaPendientesSync();
+  btn.textContent = '🔄 Sincronizar' +
+    (n ? ' (' + n + (n === 1 ? ' pendiente)' : ' pendientes)') : '');
+}
+async function mochilaReintentarPendientes() {
+  var antes = mochilaPendientesSync();
+  var sincronizadas = 0;
+  for (var i = 0; i < mochilas.length; i++) {
+    if (mochilas[i].pendienteSync && await mochilaSubir(mochilas[i]) &&
+        !mochilas[i].pendienteSync) sincronizadas++;
+  }
+  return { pendientesAntes: antes, sincronizadas: sincronizadas,
+    pendientes: mochilaPendientesSync() };
+}
+async function mochilaSincronizarManual() {
+  mochilaSuscribir();
+  var r = await mochilaReintentarPendientes();
+  mochilaRenderLista();
+  mochilaRenderDetalle();
+  var msg;
+  if (!CLOUD_ENABLED) msg = 'La nube no está configurada en esta app: las mochilas quedan guardadas en este equipo.';
+  else if (!cloudUser) msg = 'No hay sesión iniciada: no se pudo sincronizar.';
+  else if (!r.pendientes && !r.pendientesAntes) msg = '✅ Todo al día: no había mochilas pendientes por sincronizar.';
+  else if (!r.pendientes) msg = '✅ Sincronización completa: ' + r.sincronizadas + (r.sincronizadas === 1 ? ' mochila sincronizada.' : ' mochilas sincronizadas.');
+  else msg = '⚠️ Quedan ' + r.pendientes + (r.pendientes === 1 ? ' mochila pendiente' : ' mochilas pendientes') + ' por subir: revisa la conexión y la sesión.';
+  var st = document.getElementById('mochilaSyncStatus');
+  if (st) st.textContent = msg;
+  showToast(msg);
+  r.mensaje = msg;
+  r.ok = !r.pendientes && CLOUD_ENABLED && !!cloudUser;
+  return r;
+}
+function mochilaMerge(docs) {
+  var locales = {};
+  mochilas.forEach(function (m) { locales[m.id] = m; });
+  var ids = {};
+  var out = (docs || []).map(function (d) {
+    ids[d.id] = true;
+    var local = locales[d.id];
+    // Una mochila local pendiente de sincronizar manda sobre la
+    // copia vieja de la nube hasta que suba (patrón Inventarios).
+    return (local && local.pendienteSync) ? local : d;
+  });
+  mochilas.forEach(function (m) {
+    if (ids[m.id]) return;
+    // Solo se conserva una mochila ausente de la nube si aún no sube
+    // (creada sin conexión); si ya estaba sincronizada y dejó de
+    // venir, fue borrada en otro equipo y sale de la caché.
+    if (m.pendienteSync) out.push(m);
+  });
+  out.sort(function (a, b) { return (b.createdAt || 0) - (a.createdAt || 0); });
+  return out;
+}
+function mochilaSuscribir() {
+  if (!CLOUD_ENABLED || !window.Cloud || !window.Cloud.subscribeMochilas) return;
+  if (cloudMochilasUnsub) return;
+  cloudMochilasUnsub = window.Cloud.subscribeMochilas(function (docs) {
+    mochilas = mochilaMerge(docs);
+    if (mochilaSeleccionada && !mochilaFind(mochilaSeleccionada)) {
+      mochilaSeleccionada = null;
+    }
+    mochilaGuardarLocal();
+    mochilaRenderLista();
+    mochilaRenderDetalle();
+  }, cloudRole === 'admin' ? null : (cloudUser ? cloudUser.uid : null));
+}
+function mochilaAbrir() {
+  var f = document.getElementById('fMochilaFecha');
+  if (f && !f.value) f.value = hoyISO();
+  mochilaSuscribir();
+  mochilaRenderLista();
+  mochilaRenderDetalle();
+  mochilaReintentarPendientes();
+}
+function mochilaCrear(nombre, fecha) {
+  nombre = String(nombre == null
+    ? (document.getElementById('fMochilaNombre') || {}).value || ''
+    : nombre).trim();
+  fecha = String(fecha == null
+    ? (document.getElementById('fMochilaFecha') || {}).value || ''
+    : fecha).trim() || hoyISO();
+  if (!nombre) { showToast('Escribe el nombre del proyecto de la mochila.'); return null; }
+  var m = {
+    id: uid(), nombre: nombre, fecha: fecha,
+    materiales: mochilaMaterialesBase(),
+    creadoPor: cloudUser ? cloudUser.uid : '',
+    creadoPorNombre: technicianName(),
+    createdAt: Date.now(), updatedAt: Date.now(),
+    pendienteSync: true
+  };
+  m.resumen = mochilaResumen(m);
+  mochilas.unshift(m);
+  mochilaGuardarLocal();
+  mochilaSubir(m);
+  mochilaSeleccionar(m.id);
+  mochilaRenderLista();
+  return m;
+}
+function mochilaSeleccionar(id) {
+  mochilaSeleccionada = id;
+  mochilaEditandoMatId = null;
+  mochilaRenderLista();
+  mochilaRenderDetalle();
+}
+function mochilaEditarNombre(nombre, fecha, mochilaId) {
+  var m = mochilaFind(mochilaId || mochilaSeleccionada);
+  if (!m) { showToast('Abre una mochila para editarla.'); return null; }
+  if (!mochilaPuedeAdministrar(m)) {
+    showToast('Solo el dueño de la mochila o el administrador puede editarla.');
+    return null;
+  }
+  nombre = String(nombre == null
+    ? (document.getElementById('mochilaDetalleNombre') || {}).value || ''
+    : nombre).trim();
+  fecha = String(fecha == null
+    ? (document.getElementById('mochilaDetalleFecha') || {}).value || ''
+    : fecha).trim() || m.fecha || hoyISO();
+  if (!nombre) { showToast('Escribe el nombre del proyecto de la mochila.'); return null; }
+  m.nombre = nombre;
+  m.fecha = fecha;
+  mochilaTocar(m);
+  mochilaRenderLista();
+  mochilaRenderDetalle();
+  return m;
+}
+async function mochilaEliminar(id) {
+  var m = mochilaFind(id);
+  if (!m) return false;
+  if (!mochilaPuedeAdministrar(m)) {
+    showToast('Solo el dueño de la mochila o el administrador puede eliminarla.');
+    return false;
+  }
+  mochilas = mochilas.filter(function (x) { return x.id !== id; });
+  if (mochilaSeleccionada === id) mochilaSeleccionada = null;
+  mochilaGuardarLocal();
+  mochilaRenderLista();
+  mochilaRenderDetalle();
+  if (mochilaCloudOk() && window.Cloud.deleteMochila) {
+    try { await window.Cloud.deleteMochila(id); } catch (e) { /* queda en la nube; se puede borrar desde la consola */ }
+  }
+  return true;
+}
+function mochilaNormalizarMaterial(datos) {
+  datos = datos || {};
+  var cantidad = Number(datos.cantidad);
+  if (!isFinite(cantidad) || cantidad <= 0) cantidad = 1;
+  return {
+    cantidad: cantidad,
+    umb: String(datos.umb == null ? '' : datos.umb).trim() || 'PIEZA',
+    descripcion: String(datos.descripcion == null ? '' : datos.descripcion).trim()
+  };
+}
+function mochilaAgregarMaterial(datos, mochilaId) {
+  var m = mochilaFind(mochilaId || mochilaSeleccionada);
+  if (!m) { showToast('Primero crea o abre una mochila.'); return null; }
+  if (!mochilaPuedeAdministrar(m)) {
+    showToast('Solo el dueño de la mochila o el administrador puede editarla.');
+    return null;
+  }
+  datos = datos || {
+    cantidad: (document.getElementById('fMochilaMatCantidad') || {}).value,
+    umb: (document.getElementById('fMochilaMatUmb') || {}).value,
+    descripcion: (document.getElementById('fMochilaMatDescripcion') || {}).value
+  };
+  var limpio = mochilaNormalizarMaterial(datos);
+  if (!limpio.descripcion) { showToast('Escribe la descripción del material.'); return null; }
+  var mat = { id: uid(), cantidad: limpio.cantidad, umb: limpio.umb,
+    descripcion: limpio.descripcion, enMochila: false };
+  if (!Array.isArray(m.materiales)) m.materiales = [];
+  m.materiales.push(mat);
+  mochilaTocar(m);
+  mochilaRenderLista();
+  mochilaRenderDetalle();
+  return mat;
+}
+function mochilaEditarMaterial(matId, datos, mochilaId) {
+  var m = mochilaFind(mochilaId || mochilaSeleccionada);
+  var mat = mochilaMaterialFind(m, matId);
+  if (!m || !mat) return null;
+  if (!mochilaPuedeAdministrar(m)) {
+    showToast('Solo el dueño de la mochila o el administrador puede editarla.');
+    return null;
+  }
+  var limpio = mochilaNormalizarMaterial(datos);
+  if (!limpio.descripcion) { showToast('Escribe la descripción del material.'); return null; }
+  mat.cantidad = limpio.cantidad;
+  mat.umb = limpio.umb;
+  mat.descripcion = limpio.descripcion;
+  mochilaTocar(m);
+  mochilaRenderLista();
+  mochilaRenderDetalle();
+  return mat;
+}
+function mochilaEliminarMaterial(matId, mochilaId) {
+  var m = mochilaFind(mochilaId || mochilaSeleccionada);
+  if (!m || !mochilaMaterialFind(m, matId)) return false;
+  if (!mochilaPuedeAdministrar(m)) {
+    showToast('Solo el dueño de la mochila o el administrador puede editarla.');
+    return false;
+  }
+  m.materiales = (m.materiales || []).filter(function (x) { return x.id !== matId; });
+  if (mochilaEditandoMatId === matId) mochilaEditandoMatId = null;
+  mochilaTocar(m);
+  mochilaRenderLista();
+  mochilaRenderDetalle();
+  return true;
+}
+function mochilaMarcarMaterial(matId, enMochila, mochilaId) {
+  var m = mochilaFind(mochilaId || mochilaSeleccionada);
+  var mat = mochilaMaterialFind(m, matId);
+  if (!m || !mat) return null;
+  if (!mochilaPuedeAdministrar(m)) {
+    showToast('Solo el dueño de la mochila o el administrador puede marcarla.');
+    return null;
+  }
+  mat.enMochila = enMochila == null ? !mat.enMochila : !!enMochila;
+  mochilaTocar(m);
+  mochilaRenderLista();
+  mochilaRenderDetalle();
+  return mat;
+}
+// Reporte Excel (298, formato de tabla 299): una hoja con las
+// columnas exactas que pidió Gerardo, CANTIDAD | UMB | DESCRIPCION,
+// una fila por material, sin columnas extra, ahora como tabla con
+// formato estético: título del proyecto y fecha arriba, encabezado
+// verde azulado con texto blanco, bordes, filas alternadas, anchos
+// pensados (cantidad/UMB centradas, descripción ancha con ajuste de
+// texto), encabezado congelado y ajuste de impresión a la hoja.
+// El nombre del archivo sale del nombre de la mochila.
+function mochilaReporteFilas(m) {
+  return ((m && m.materiales) || []).map(function (x) {
+    return [Number(x.cantidad) || 0, x.umb || 'PIEZA', x.descripcion || ''];
+  });
+}
+function mochilaReporteXlsxBlob(m) {
+  return buildXlsxWorkbook([{
+    nombre: 'Mochila',
+    headers: ['CANTIDAD', 'UMB', 'DESCRIPCION'],
+    rows: mochilaReporteFilas(m),
+    colWidths: [14, 14, 100],
+    tablaEstetica: true,
+    titulo: '🎒 Mochila de proyecto: ' + ((m && m.nombre) || 'Sin nombre'),
+    subtitulo: (m && m.fecha)
+      ? '📅 Fecha: ' + mochilaFechaTexto(m.fecha)
+      : 'Materiales para el proyecto',
+    pie: mochilaAvanceTexto(m)
+  }]);
+}
+function mochilaReporteNombre(m) {
+  var base = cleanName(m && m.nombre) || 'mochila-de-proyecto';
+  return 'mochila-' + base + '.xlsx';
+}
+async function mochilaCompartirExcel() {
+  var m = mochilaFind(mochilaSeleccionada);
+  if (!m) { showToast('Abre una mochila para generar su Excel.'); return; }
+  var blob = mochilaReporteXlsxBlob(m);
+  var name = mochilaReporteNombre(m);
+  try {
+    var Plugins = window.Capacitor && window.Capacitor.Plugins;
+    if (!Plugins || !Plugins.Filesystem || !Plugins.Share) throw new Error('share-no-disponible');
+    var base64 = await blobToBase64(blob);
+    var saved = await Plugins.Filesystem.writeFile({ path: name, data: base64, directory: 'CACHE' });
+    await Plugins.Share.share({
+      title: 'Checklist de Soporte', text: mochilaTextoWhatsApp(m),
+      url: saved.uri, dialogTitle: 'Mochila de proyecto (Excel)'
+    });
+  } catch (e) {
+    try {
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+      showToast('Excel descargado: ' + name + '. Compártelo por WhatsApp o correo desde tus archivos.');
+    } catch (e2) { showToast('No se pudo generar el Excel de la mochila.'); }
+  }
+}
+// Reporte para WhatsApp (298): texto listo para compartir, título con
+// nombre y fecha de la mochila y una línea «cantidad UMB — descripción»
+// por material, con ✅ en los que ya están en la mochila.
+function mochilaTextoWhatsApp(m) {
+  var lineas = ['🎒 Mochila de proyecto: ' + ((m && m.nombre) || 'Sin nombre')];
+  if (m && m.fecha) lineas.push('📅 Fecha: ' + mochilaFechaTexto(m.fecha));
+  lineas.push('');
+  ((m && m.materiales) || []).forEach(function (x) {
+    lineas.push((x.enMochila ? '✅ ' : '⬜ ') + (Number(x.cantidad) || 0) +
+      ' ' + (x.umb || 'PIEZA') + ' — ' + (x.descripcion || ''));
+  });
+  lineas.push('');
+  lineas.push(mochilaAvanceTexto(m));
+  return lineas.join('\n');
+}
+function mochilaCompartirWhatsApp() {
+  var m = mochilaFind(mochilaSeleccionada);
+  if (!m) { showToast('Abre una mochila para compartirla por WhatsApp.'); return; }
+  // Misma vía de la app: compartir nativo en el teléfono y, en
+  // escritorio sin compartir nativo, WhatsApp web (wa.me).
+  shareText(mochilaTextoWhatsApp(m));
+}
+function mochilaCopiarTexto() {
+  var m = mochilaFind(mochilaSeleccionada);
+  if (!m) { showToast('Abre una mochila para copiar su texto.'); return; }
+  var texto = mochilaTextoWhatsApp(m);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texto).then(function () {
+      showToast('Texto de la mochila copiado ✓ Pégalo en WhatsApp.');
+    }).catch(function () { showToast('No se pudo copiar el texto.'); });
+  } else {
+    showToast('Este equipo no permite copiar; usa el botón de WhatsApp.');
+  }
+}
+function mochilaRenderLista() {
+  mochilaActualizarBotonSincronizar();
+  var box = document.getElementById('mochilaLista');
+  if (!box) return;
+  if (!mochilas.length) {
+    box.innerHTML = '<div class="empty">Todavía no hay mochilas. Crea la primera arriba: nace con los 6 materiales base de limpieza.</div>';
+    return;
+  }
+  box.innerHTML = mochilas.map(function (m) {
+    var r = mochilaResumen(m);
+    return '<div class="card"><b>🎒 ' + esc(m.nombre || 'Mochila') + '</b> ' +
+      '<span class="badge ' + (r.total && !r.faltan ? 'b-listo' : 'b-prep') + '">' +
+      r.enMochila + '/' + r.total + ' en la mochila</span>' +
+      '<div class="sub">' + esc(mochilaFechaTexto(m.fecha)) +
+      (m.creadoPorNombre && (cloudRole === 'admin' || !mochilaEsDueno(m))
+        ? ' · de ' + esc(m.creadoPorNombre) : '') + '</div>' +
+      '<div class="sub">' + esc(mochilaAvanceTexto(m)) + '</div>' +
+      (m.pendienteSync ? '<div class="sub">⏳ Pendiente de sincronizar</div>' : '') +
+      '<div class="actions"><button class="btn-dark" data-mochila-abrir="' + esc(m.id) + '">' +
+      (mochilaSeleccionada === m.id ? 'Abierta ✓' : 'Abrir') + '</button>' +
+      (mochilaPuedeAdministrar(m)
+        ? '<button class="btn-danger" data-mochila-eliminar="' + esc(m.id) + '">Eliminar</button>'
+        : '') + '</div></div>';
+  }).join('');
+}
+function mochilaRenderDetalle() {
+  var panel = document.getElementById('mochilaDetallePanel');
+  var m = mochilaFind(mochilaSeleccionada);
+  if (!panel) return;
+  if (!m) { panel.hidden = true; return; }
+  panel.hidden = false;
+  var titulo = document.getElementById('mochilaDetalleTitulo');
+  if (titulo) titulo.textContent = '🎒 ' + (m.nombre || 'Mochila');
+  var meta = document.getElementById('mochilaDetalleMeta');
+  if (meta) meta.textContent = mochilaFechaTexto(m.fecha) +
+    (m.creadoPorNombre ? ' · creada por ' + m.creadoPorNombre : '');
+  var avance = document.getElementById('mochilaAvance');
+  if (avance) avance.textContent = mochilaAvanceTexto(m);
+  var nombreEl = document.getElementById('mochilaDetalleNombre');
+  if (nombreEl && document.activeElement !== nombreEl) nombreEl.value = m.nombre || '';
+  var fechaEl = document.getElementById('mochilaDetalleFecha');
+  if (fechaEl && document.activeElement !== fechaEl) fechaEl.value = m.fecha || '';
+  // No reconstruir la lista mientras se edita un material (se
+  // perdería el foco con cada eco de la nube).
+  var activo = document.activeElement;
+  if (activo && activo.id && activo.id.indexOf('mochilaEdit') === 0) return;
+  var box = document.getElementById('mochilaMateriales');
+  if (!box) return;
+  var mats = m.materiales || [];
+  if (!mats.length) {
+    box.innerHTML = '<div class="empty">Esta mochila no tiene materiales: agrega el primero abajo.</div>';
+    return;
+  }
+  box.innerHTML = mats.map(function (x) {
+    var html = '<div class="card">' +
+      '<label style="display:flex;align-items:flex-start;gap:8px">' +
+      '<input type="checkbox" data-mochila-check="' + esc(x.id) + '"' +
+      (x.enMochila ? ' checked' : '') + '> ' +
+      '<span><b>' + esc(String(Number(x.cantidad) || 0)) + ' ' +
+      esc(x.umb || 'PIEZA') + '</b> — ' + esc(x.descripcion || '') +
+      (x.enMochila ? ' <span class="badge b-listo">✅ En la mochila</span>' : '') +
+      '</span></label>' +
+      '<div class="actions">' +
+      '<button class="btn-ghost" data-mochila-editar="' + esc(x.id) + '">✏️ Editar</button>' +
+      '<button class="btn-danger" data-mochila-eliminar-mat="' + esc(x.id) + '">Eliminar</button>' +
+      '</div>';
+    if (mochilaEditandoMatId === x.id) {
+      html += '<div class="grid2">' +
+        '<div class="field"><label>Cantidad</label><input id="mochilaEditCantidad-' + esc(x.id) + '" type="number" min="0" step="any" value="' + esc(String(Number(x.cantidad) || 0)) + '"></div>' +
+        '<div class="field"><label>UMB</label><input id="mochilaEditUmb-' + esc(x.id) + '" value="' + esc(x.umb || 'PIEZA') + '"></div>' +
+        '<div class="field full"><label>Descripción</label><textarea id="mochilaEditDescripcion-' + esc(x.id) + '" rows="3">' + esc(x.descripcion || '') + '</textarea></div>' +
+        '</div><div class="actions">' +
+        '<button class="btn-green" data-mochila-editar-guardar="' + esc(x.id) + '">💾 Guardar cambios</button>' +
+        '<button class="btn-ghost" data-mochila-editar-cancelar="' + esc(x.id) + '">Cancelar</button>' +
+        '</div>';
+    }
+    return html + '</div>';
+  }).join('');
+}
+document.getElementById('btnMochilaCrear').addEventListener('click', function () {
+  var m = mochilaCrear();
+  if (m) {
+    var el = document.getElementById('fMochilaNombre');
+    if (el) el.value = '';
+    showToast('🎒 Mochila creada ✓ Ya trae los 6 materiales base: ve marcando los que metas.');
+  }
+});
+document.getElementById('mochilaLista').addEventListener('click', function (e) {
+  var abrir = e.target.closest('[data-mochila-abrir]');
+  var eliminar = e.target.closest('[data-mochila-eliminar]');
+  if (abrir) { mochilaSeleccionar(abrir.getAttribute('data-mochila-abrir')); return; }
+  if (eliminar) {
+    var id = eliminar.getAttribute('data-mochila-eliminar');
+    var m = mochilaFind(id);
+    showConfirm('¿Eliminar la mochila «' + ((m && m.nombre) || '') +
+      '» con todos sus materiales?').then(function (ok) {
+      if (ok) mochilaEliminar(id);
+    });
+  }
+});
+document.getElementById('mochilaMateriales').addEventListener('change', function (e) {
+  var check = e.target.closest ? e.target.closest('[data-mochila-check]') : null;
+  if (check) {
+    mochilaMarcarMaterial(check.getAttribute('data-mochila-check'),
+      !!e.target.checked);
+  }
+});
+document.getElementById('mochilaMateriales').addEventListener('click', function (e) {
+  function idDe(attr) {
+    var el = e.target.closest('[' + attr + ']');
+    return el ? el.getAttribute(attr) : null;
+  }
+  var id;
+  if ((id = idDe('data-mochila-editar'))) {
+    mochilaEditandoMatId = mochilaEditandoMatId === id ? null : id;
+    mochilaRenderDetalle();
+    return;
+  }
+  if ((id = idDe('data-mochila-editar-cancelar'))) {
+    mochilaEditandoMatId = null;
+    mochilaRenderDetalle();
+    return;
+  }
+  if ((id = idDe('data-mochila-editar-guardar'))) {
+    var val = function (prefijo) {
+      var el = document.getElementById(prefijo + id);
+      return el ? el.value : '';
+    };
+    var guardado = mochilaEditarMaterial(id, {
+      cantidad: val('mochilaEditCantidad-'),
+      umb: val('mochilaEditUmb-'),
+      descripcion: val('mochilaEditDescripcion-')
+    });
+    if (guardado) {
+      mochilaEditandoMatId = null;
+      mochilaRenderDetalle();
+      showToast('Material actualizado ✓');
+    }
+    return;
+  }
+  if ((id = idDe('data-mochila-eliminar-mat'))) {
+    var m = mochilaFind(mochilaSeleccionada);
+    var mat = mochilaMaterialFind(m, id);
+    showConfirm('¿Eliminar este material de la mochila? «' +
+      ((mat && mat.descripcion) || '') + '»').then(function (ok) {
+      if (ok) mochilaEliminarMaterial(id);
+    });
+  }
+});
+document.getElementById('btnMochilaMatAgregar').addEventListener('click', function () {
+  var mat = mochilaAgregarMaterial();
+  if (mat) {
+    ['fMochilaMatCantidad', 'fMochilaMatDescripcion'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.value = '';
+    });
+    var umb = document.getElementById('fMochilaMatUmb');
+    if (umb) umb.value = 'PIEZA';
+    showToast('Material agregado ✓');
+  }
+});
+document.getElementById('btnMochilaNombreGuardar').addEventListener('click', function () {
+  if (mochilaEditarNombre()) showToast('Mochila actualizada ✓');
+});
+document.getElementById('btnMochilaExcel').addEventListener('click', function () { mochilaCompartirExcel(); });
+document.getElementById('btnMochilaWhatsApp').addEventListener('click', function () { mochilaCompartirWhatsApp(); });
+document.getElementById('btnMochilaCopiar').addEventListener('click', function () { mochilaCopiarTexto(); });
+document.getElementById('btnMochilaSincronizar').addEventListener('click', function () { mochilaSincronizarManual(); });
+document.getElementById('btnMochilaVolver').addEventListener('click', function () { showVista('inicio'); });
+mochilaCargarLocal();
+
 // ---------- Mantenimientos Preventivos (251) ----------
 // Órdenes de servicio con folio: el técnico crea el mantenimiento (desde
 // un equipo detectado o en blanco), lo guarda como borrador sin folio o
@@ -11168,6 +11941,7 @@ document.getElementById('btnGoAcuse').addEventListener('click', function () { sh
 document.getElementById('btnGoCarta').addEventListener('click', function () { showVista('carta'); });
 document.getElementById('btnGoSolucionar').addEventListener('click', function () { showVista('solucionar'); });
 document.getElementById('btnGoInventarios').addEventListener('click', function () { showVista('inventarios'); });
+document.getElementById('btnGoMochilas').addEventListener('click', function () { showVista('mochilas'); });
 document.getElementById('btnGoRemoto').addEventListener('click', function () { showVista('remoto'); });
 // Pantalla remota (277): controles de la vista viewRemoto.
 document.getElementById('btnRemotoCompartir').addEventListener('click', function () { remotoIniciarCompartir(); });
@@ -12657,7 +13431,7 @@ function refreshMantAccess() {
 }
 // (280) Módulos activables por el admin: las secciones de Inicio
 // (287: salieron Técnico IA y Tickets Invgate, entró Inventarios;
-// quedan 11 módulos)
+// quedan 12 módulos: 298 entró Mochila de proyecto)
 // que el admin puede apagar en Usuarios. La config vive en
 // config/modulos (mapa id -> true/false; lo que no está en el mapa
 // se considera activo, así por defecto TODO está activo). Sin
@@ -12676,6 +13450,7 @@ var MODULOS = [
   { id: 'carta', vista: 'carta', btn: 'btnGoCarta', view: 'viewCarta', nombre: 'Carta Responsiva' },
   { id: 'solucionar', vista: 'solucionar', btn: 'btnGoSolucionar', view: 'viewSolucionar', nombre: 'Solucionar problemas' },
   { id: 'inventarios', vista: 'inventarios', btn: 'btnGoInventarios', view: 'viewInventarios', nombre: 'Inventarios' },
+  { id: 'mochilas', vista: 'mochilas', btn: 'btnGoMochilas', view: 'viewMochilas', nombre: 'Mochila de proyecto' },
   { id: 'remoto', vista: 'remoto', btn: 'btnGoRemoto', view: 'viewRemoto', nombre: 'Ver pantalla remota' },
 ];
 var VISTA_MODULO = {};
@@ -12772,6 +13547,7 @@ function showVista(v) {
   document.getElementById('viewCarta').hidden = v !== 'carta';
   document.getElementById('viewSolucionar').hidden = v !== 'solucionar';
   document.getElementById('viewInventarios').hidden = v !== 'inventarios';
+  document.getElementById('viewMochilas').hidden = v !== 'mochilas';
   document.getElementById('viewRemoto').hidden = v !== 'remoto';
   document.getElementById('viewUsuarios').hidden = v !== 'usuarios';
   document.getElementById('viewEquipo').hidden = v !== 'equipo';
@@ -12787,6 +13563,7 @@ function showVista(v) {
   if (v === 'carta') { cartaPrefillFecha(); cartaAsignarFolio(); cartaEqRender(); renderCartaList(); cartaSuscribir(); cartaReintentarPendientes(); }
   if (v === 'solucionar') solAbrir();
   if (v === 'inventarios') invAbrir();
+  if (v === 'mochilas') mochilaAbrir();
   if (v === 'remoto') remotoAbrir();
   document.querySelectorAll('#tabs .tab').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === v); });
   window.scrollTo(0, 0);

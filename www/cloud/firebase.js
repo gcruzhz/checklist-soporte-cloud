@@ -969,6 +969,33 @@ async function deleteInventario(id) {
   return deleteDoc(doc(db, 'inventarios', String(id)));
 }
 
+// Mochila de proyecto (298): colección 'mochilas', un documento por
+// mochila con sus materiales adentro (son pocos). Cada analista ve
+// solo las suyas (creadoPor propio, patrón de inventarios/detectados)
+// y el admin todas. Sin compartir con otros usuarios.
+function subscribeMochilas(cb, uidOpcional) {
+  const q = uidOpcional
+    ? query(collection(db, 'mochilas'), where('creadoPor', '==', uidOpcional))
+    : collection(db, 'mochilas');
+  return onSnapshot(
+    q,
+    (snap) => cb(snap.docs.map((d) => Object.assign({ id: d.id }, d.data()))),
+    (err) => console.warn('[Cloud] Error en snapshot de mochilas:', err)
+  );
+}
+
+async function upsertMochila(m) {
+  return setDoc(
+    doc(db, 'mochilas', String(m.id)),
+    Object.assign({}, m, { updatedAt: Date.now() }),
+    { merge: true }
+  );
+}
+
+async function deleteMochila(id) {
+  return deleteDoc(doc(db, 'mochilas', String(id)));
+}
+
 // Presencia: latido que dice "estoy en línea" (se escribe cada 2 minutos
 // mientras la app está abierta) y escucha en vivo de quién está conectado.
 async function heartbeat(nombre, rol) {
@@ -1160,6 +1187,9 @@ window.Cloud = {
   deleteInventario,
   upsertInventarioPublico,
   deleteInventarioPublico,
+  subscribeMochilas,
+  upsertMochila,
+  deleteMochila,
   heartbeat,
   subscribePresence,
   clearPresence,
